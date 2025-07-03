@@ -231,6 +231,7 @@ def honest_region(
                 case = case.advance()
             return bool(case.switch_strong())
         return False
+
     # AAAAHHAAAAHHAAAAHHA.
     base = VoteChecker(
         votes_from_withhold=tuple(alphas),
@@ -455,17 +456,20 @@ def honest_region(
 
     return result
 
-#@dataclass
-#class ForkPossibility:
+
+# @dataclass
+# class ForkPossibility:
 #    destination: int
 #    is_strong: bool
-    
+
+
 @dataclass
 class ForkingEntry:
     withheld_blocks: list[int]
     fork_printer: str
     destination: int
     is_strong: bool
+
 
 @dataclass
 class LinkEntry:
@@ -475,8 +479,7 @@ class LinkEntry:
     pub_printer: str
     is_confident: bool
     forking_possibilities: list[ForkingEntry]
-    
-    
+
 
 def base_tree(
     attack_string: str, alphas: list[float], previous: dict[int, bool]
@@ -592,73 +595,81 @@ def base_tree(
         return None
 
     priv_pub_start_to_dest_strong = {
-        start: dest_strong  
+        start: dest_strong
         for (start, pp), dest_strong in start_and_privpub_to_dest_strong.items()
         if pp
     }
     all_plans = [
-        bin(i)[2:]
-        .rjust(h, "0")[: h]
-        .replace("0", "N")
-        .replace("1", "C")
+        bin(i)[2:].rjust(h, "0")[:h].replace("0", "N").replace("1", "C")
         for i in range(1 << h)
     ]
     decisions: list[LinkEntry] = []
-    #actions: list[list[ActionSlot]] = []
-    #printers: list[str] = []
-    
-    #subset_of_releasables_and_fork_print: list[list[tuple[list[int], str]]] = []
-    #is_priv_prop: list[bool] = []
+    # actions: list[list[ActionSlot]] = []
+    # printers: list[str] = []
+
+    # subset_of_releasables_and_fork_print: list[list[tuple[list[int], str]]] = []
+    # is_priv_prop: list[bool] = []
     for start, possibs in priv_pub_start_to_dest_strong.items():
         relevant = [
-            plan for plan in all_plans
-            if plan[start - slot] == "C" and
-            (
-                (("C" + plan[:start-slot])[::-1].index("C") > 0) or
-                plan[start-slot+1:].count("N") > 0
+            plan
+            for plan in all_plans
+            if plan[start - slot] == "C"
+            and (
+                (("C" + plan[: start - slot])[::-1].index("C") > 0)
+                or plan[start - slot + 1 :].count("N") > 0
             )
         ]
-        #printers.extend(relevant)
-        
+        # printers.extend(relevant)
+
         for printer in relevant:
             ind = -1
-            for ind in range(start-slot-1, -1, -1):
+            for ind in range(start - slot - 1, -1, -1):
                 if printer[ind] == "C":
                     break
             if ind == -1 or printer[ind] == "C":
                 st = ind + 1
             else:
                 st = ind
-            
+
             action_before = [
-                ActionSlot(
-                    action=ActionType.PROPOSE,
-                    slot=Slot(sl, phase=0),
-                ) if stat == "C" else ActionSlot(
-                    action=ActionType.MISS,
-                    slot=Slot(sl,  phase=0),
+                (
+                    ActionSlot(
+                        action=ActionType.PROPOSE,
+                        slot=Slot(sl, phase=0),
+                    )
+                    if stat == "C"
+                    else ActionSlot(
+                        action=ActionType.MISS,
+                        slot=Slot(sl, phase=0),
+                    )
                 )
                 for sl, stat in enumerate(printer[:st], start=slot)
             ]
             action_after = [
-                ActionSlot(
-                    action=ActionType.PRIV_PROPOSE,
-                    slot=Slot(sl, phase=0),
-                ) if stat == "C" else ActionSlot(
-                    action=ActionType.WITHHOLD,
-                    slot=Slot(sl, phase=0),
+                (
+                    ActionSlot(
+                        action=ActionType.PRIV_PROPOSE,
+                        slot=Slot(sl, phase=0),
+                    )
+                    if stat == "C"
+                    else ActionSlot(
+                        action=ActionType.WITHHOLD,
+                        slot=Slot(sl, phase=0),
+                    )
                 )
                 for sl, stat in enumerate(printer[st:], start=start)
             ] + [
                 ActionSlot(
                     action=ActionType.RELEASE_PRIVPROP,
-                    slot=Slot(h-1, phase=0),
+                    slot=Slot(h - 1, phase=0),
                 )
             ]
             fork_entries = [
                 ForkingEntry(
                     withheld_blocks=[
-                        sl for sl, st in enumerate(printer[st:], start=start) if st == "N"
+                        sl
+                        for sl, st in enumerate(printer[st:], start=start)
+                        if st == "N"
                     ],
                     fork_printer=printer,
                     destination=dest,
@@ -681,11 +692,7 @@ def base_tree(
             )
             assert "N" in conf_decision.pub_printer
             decisions.append(conf_decision)
-            
-            
-        
-        
-     
+
     miss_all = [
         (start, dest, strong)
         for (start, pp), entries in start_and_privpub_to_dest_strong.items()
@@ -699,48 +706,54 @@ def base_tree(
         miss_dest_strong_to_latest_start[(dest, strong)] = max(
             start, miss_dest_strong_to_latest_start[(dest, strong)]
         )
-    miss_start_to_latest_start_dest_strong: dict[int, list[tuple[int, int, bool]]] = defaultdict(list)
+    miss_start_to_latest_start_dest_strong: dict[int, list[tuple[int, int, bool]]] = (
+        defaultdict(list)
+    )
     for start, dest, strong in miss_all:
-        miss_start_to_latest_start_dest_strong[start].append((
-            miss_dest_strong_to_latest_start[(dest, strong)],
-            dest,
-            strong,
-        ))
-    
-    for start, miss_possibs in  miss_start_to_latest_start_dest_strong.items():
+        miss_start_to_latest_start_dest_strong[start].append(
+            (
+                miss_dest_strong_to_latest_start[(dest, strong)],
+                dest,
+                strong,
+            )
+        )
+
+    for start, miss_possibs in miss_start_to_latest_start_dest_strong.items():
         # (latest_start, dest, strong)
         assert 0 < h
         len_free = max(start - slot - 1, 0)
         plans = [
-            bin(pl)[2:].rjust(len_free, "0")[:len_free].replace("0", "N").replace("1", "C")
-            for pl in range (1 << len_free)
+            bin(pl)[2:]
+            .rjust(len_free, "0")[:len_free]
+            .replace("0", "N")
+            .replace("1", "C")
+            for pl in range(1 << len_free)
         ]
         if slot < start:
-            plans = [
-                pl + "C" for pl in plans
-            ]
-        plans = [
-            pl + "N" * (h - start + slot) for pl in plans
-        ]
-        assert all([len(pl) == h for pl in plans]) # TODO: delete
+            plans = [pl + "C" for pl in plans]
+        plans = [pl + "N" * (h - start + slot) for pl in plans]
+        assert all([len(pl) == h for pl in plans])  # TODO: delete
         for plan in plans:
             action_before = [
                 ActionSlot(
                     action=ActionType.PROPOSE if st == "C" else ActionType.MISS,
                     slot=Slot(sl, phase=0),
                 )
-                for sl, st in enumerate(plan[:start - slot], start=slot)
+                for sl, st in enumerate(plan[: start - slot], start=slot)
             ]
             action_after = [
                 ActionSlot(
                     action=ActionType.WITHHOLD,
                     slot=Slot(sl, phase=0),
                 )
-                for sl, _ in enumerate(plan[start - slot:], start=start)
+                for sl, _ in enumerate(plan[start - slot :], start=start)
             ]
             inner_plans = [
-                bin(pl)[2:].rjust(h - start + slot, "0")[:h - start + slot].replace("0", "N").replace("1", "C")
-                for pl in range (1 << (h - start + slot))
+                bin(pl)[2:]
+                .rjust(h - start + slot, "0")[: h - start + slot]
+                .replace("0", "N")
+                .replace("1", "C")
+                for pl in range(1 << (h - start + slot))
             ]
             possibilities: list[ForkingEntry] = []
             for inner_plan in inner_plans:
@@ -751,16 +764,20 @@ def base_tree(
                     if act_latest <= latest_start:
                         possibilities.append(
                             ForkingEntry(
-                                withheld_blocks=[sl for sl, st in enumerate(inner_plan, start=start) if st == "C"],
-                                fork_printer=plan[:start-slot] + inner_plan,
+                                withheld_blocks=[
+                                    sl
+                                    for sl, st in enumerate(inner_plan, start=start)
+                                    if st == "C"
+                                ],
+                                fork_printer=plan[: start - slot] + inner_plan,
                                 destination=dest,
                                 is_strong=strong,
                             )
                         )
-                    
-            actions = action_before + action_after   
+
+            actions = action_before + action_after
             assert h is not None
-            from_h = len(plan) - 1 - plan[::-1].index("N")# if "N" in plan else 0
+            from_h = len(plan) - 1 - plan[::-1].index("N")  # if "N" in plan else 0
             decisions.append(
                 LinkEntry(
                     index_of_pub=h,
@@ -768,13 +785,13 @@ def base_tree(
                     pre_printer=plan[:from_h],
                     pub_printer=plan[from_h:],
                     is_confident=False,
-                    forking_possibilities=possibilities
+                    forking_possibilities=possibilities,
                 )
             )
-    
+
     if not decisions:
         return None
-    #print(f"{decisions=}")
+    # print(f"{decisions=}")
     # action till first honest, printer, withheld_blocks_possib
     adv_starts: list[int] = []
     prev_h = True
@@ -786,8 +803,8 @@ def base_tree(
             adv_starts.append(sl)
     if before[-1] == "H":
         adv_starts.append(32)
-    adv_starts.append(32 * 2) # making sure the interval is big enough and closed
-    
+    adv_starts.append(32 * 2)  # making sure the interval is big enough and closed
+
     a_ind = h
     for a_ind, st in enumerate(whole[h:], start=h):
         if st == "A":
@@ -797,7 +814,7 @@ def base_tree(
     starting_node = BaseNode(
         slot=Slot(slot, phase=0),
         links=[
-            BaseLink( # NOFORK
+            BaseLink(  # NOFORK
                 actions=[
                     ActionSlot(
                         action=ActionType.PROPOSE,
@@ -816,12 +833,12 @@ def base_tree(
             )
         ],
         state=None,
-        reduced=False
+        reduced=False,
     )
     starting_node
     for decision in decisions:
         shift_slot = len(decision.pre_printer)
-        
+
         from_fork = BaseNode(
             slot=Slot(slot + shift_slot, phase=0),
             links=[],
@@ -835,12 +852,13 @@ def base_tree(
                         action=ActionType.PROPOSE if st == "C" else ActionType.MISS,
                         slot=Slot(sl, phase=0),
                     )
-                    for sl, st in enumerate(decision.pre_printer, start = slot)
-                ] + [
+                    for sl, st in enumerate(decision.pre_printer, start=slot)
+                ]
+                + [
                     ActionSlot(
                         action=ActionType.KEEP_VOTES,
                         slot=Slot(slot + shift_slot + 1, phase=0),
-                    )    
+                    )
                 ],
                 printer=decision.pre_printer,
                 node=from_fork,
@@ -848,19 +866,23 @@ def base_tree(
             )
         )
         act_latest = from_fork
-        
-        
+
         adv_start_to_cluster: dict[int, list[ForkingEntry]] = defaultdict(list)
-        sort_possibs = sorted(decision.forking_possibilities, key=lambda x: x.destination)
+        sort_possibs = sorted(
+            decision.forking_possibilities, key=lambda x: x.destination
+        )
         ind_of_possib = 0
         for adv_start, adv_start_end in zip(adv_starts[:-1], adv_starts[1:]):
-            while ind_of_possib < len(sort_possibs) and adv_start <= sort_possibs[ind_of_possib].destination < adv_start_end:
+            while (
+                ind_of_possib < len(sort_possibs)
+                and adv_start <= sort_possibs[ind_of_possib].destination < adv_start_end
+            ):
                 adv_start_to_cluster[adv_start].append(sort_possibs[ind_of_possib])
                 ind_of_possib += 1
         # AAAAHA
         viable_cluster_starts = sorted(list(adv_start_to_cluster))
-        #first = True
-        
+        # first = True
+
         for adv_start in viable_cluster_starts:
             honest_first = adv_start - 1
             while honest_first >= slot and whole[honest_first - slot] == "H":
@@ -872,15 +894,14 @@ def base_tree(
             for ind_of_priv, st in enumerate(decision.pub_printer):
                 if st == "N":
                     break
-            
-            
-            
+
             hr = honest_region(
                 attack_string=attack_string[shift_slot:],
                 alphas=alphas[shift_slot:],
                 slot=slot + shift_slot,
                 previous=previous,
-                pub_printer=decision.pub_printer + before[h:honest_first - slot].replace("A", "N").replace("H", "C"),
+                pub_printer=decision.pub_printer
+                + before[h : honest_first - slot].replace("A", "N").replace("H", "C"),
                 index_of_priv=ind_of_priv,
                 index_of_pub=decision.index_of_pub - shift_slot,
                 first_honest_cluster=h - shift_slot,
@@ -900,11 +921,14 @@ def base_tree(
             # regret
             hr.clean_out.links.append(
                 BaseLink(
-                    actions=[ActionSlot(
-                        action=ActionType.FLUSH,
-                        slot=Slot(slot + a_ind, phase=0),
-                    )],
-                    printer=decision.pub_printer + whole[h:a_ind].replace("A", "N").replace("H", "C"),
+                    actions=[
+                        ActionSlot(
+                            action=ActionType.FLUSH,
+                            slot=Slot(slot + a_ind, phase=0),
+                        )
+                    ],
+                    printer=decision.pub_printer
+                    + whole[h:a_ind].replace("A", "N").replace("H", "C"),
                     node=BaseNode(
                         slot=Slot(slot + a_ind, phase=0),
                         links=[],
@@ -914,28 +938,39 @@ def base_tree(
                     state=LinkState.WEAK,
                 )
             )
-            
+
             for possibility in decision.forking_possibilities:
                 actions = [
                     ActionSlot(
                         action=ActionType.RELEASE_WITHHELD,
-                        slot=Slot(possibility.destination - 1 - int(possibility.is_strong), phase=1),
+                        slot=Slot(
+                            possibility.destination - 1 - int(possibility.is_strong),
+                            phase=1,
+                        ),
                         reference_slot=sl,
                     )
                     for sl in possibility.withheld_blocks
                 ] + [
                     ActionSlot(
-                        action=(ActionType.VOTE_STRONG
-                        if possibility.is_strong
-                        else ActionType.VOTE_WEAK),
-                        slot=Slot(possibility.destination - 1 - int(possibility.is_strong), phase=1),
+                        action=(
+                            ActionType.VOTE_STRONG
+                            if possibility.is_strong
+                            else ActionType.VOTE_WEAK
+                        ),
+                        slot=Slot(
+                            possibility.destination - 1 - int(possibility.is_strong),
+                            phase=1,
+                        ),
                         reference_slot=possibility.withheld_blocks[0],
                     )
                 ]
                 act_latest.links.append(
                     BaseLink(
                         actions=actions,
-                        printer=possibility.fork_printer + whole[h:possibility.destination - slot].replace("A", "C").replace("H", "N"),
+                        printer=possibility.fork_printer
+                        + whole[h : possibility.destination - slot]
+                        .replace("A", "C")
+                        .replace("H", "N"),
                         node=BaseNode(
                             slot=Slot(possibility.destination, phase=0),
                             links=[],
@@ -946,9 +981,8 @@ def base_tree(
                     )
                 )
 
-    
-
     return starting_node
+
 
 def generate_tree(
     attack_string: str, alphas: list[float]
@@ -957,15 +991,20 @@ def generate_tree(
     assert len(before) + len(after) - 1 == len(alphas)
     result: dict[int, BaseNode | None] = {}
     for ind in range(1, len(before) + 1):
-        result[32 - ind] = base_tree(f"{before[-ind:]}.{after}", alphas=alphas[len(alphas)-ind-(len(after)-1):], previous={k: bool(v) for k, v in result.items()})
+        result[32 - ind] = base_tree(
+            f"{before[-ind:]}.{after}",
+            alphas=alphas[len(alphas) - ind - (len(after) - 1) :],
+            previous={k: bool(v) for k, v in result.items()},
+        )
     return result
 
+
 if __name__ == "__main__":
-    #n = 10
+    # n = 10
     trees = generate_tree("AHAAHA.A", alphas=[0.14001] * 6)
     print({k: bool(v) for k, v in trees.items()})
-    #tr = base_tree("A" * n + "HA.", alphas=[0.34] * (n + 2), previous={**{i: True for i in range(30-n, 30)}, **{30: False, 31: True}})
-    #tr.print()
+    # tr = base_tree("A" * n + "HA.", alphas=[0.34] * (n + 2), previous={**{i: True for i in range(30-n, 30)}, **{30: False, 31: True}})
+    # tr.print()
     """
     hr = honest_region(
         attack_string="AHH.A",
