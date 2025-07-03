@@ -588,7 +588,7 @@ def base_tree(
                 votes[h - 1 : len(before)]
             ):
                 start_and_privpub_to_dest_strong[(slot + i, True)].append((32, False))
-    if priv_pub_start_to_dest_strong:
+    if not start_and_privpub_to_dest_strong:
         return None
 
     priv_pub_start_to_dest_strong = {
@@ -621,11 +621,14 @@ def base_tree(
         #printers.extend(relevant)
         
         for printer in relevant:
-            ind = 0
+            ind = -1
             for ind in range(start-slot-1, -1, -1):
                 if printer[ind] == "C":
                     break
-            st = ind + 1 if printer[ind] == "C" else ind
+            if ind == -1 or printer[ind] == "C":
+                st = ind + 1
+            else:
+                st = ind
             
             action_before = [
                 ActionSlot(
@@ -663,21 +666,22 @@ def base_tree(
                 )
                 for dest, strong in possibs
             ]
-            pub_index = st
-            for pub_index in range(st, len(before)):
-                if before[pub_index] == "N":
+            pub_index = ind
+            for pub_index in range(st, len(printer)):
+                if printer[pub_index] == "N":
                     break
-            assert before[pub_index] == "N"
-            decisions.append(
-                LinkEntry(
-                    index_of_pub=pub_index,
-                    actions=action_before + action_after,
-                    pre_printer=printer[:st],
-                    pub_printer="".join(["C" if i == "N" else "N" for i in printer[st:]]),
-                    is_confident=True,
-                    forking_possibilities=fork_entries,
-                )
+            assert printer[pub_index] == "N"
+            conf_decision = LinkEntry(
+                index_of_pub=pub_index,
+                actions=action_before + action_after,
+                pre_printer=printer[:st],
+                pub_printer="".join(["C" if i == "N" else "N" for i in printer[st:]]),
+                is_confident=True,
+                forking_possibilities=fork_entries,
             )
+            assert "N" in conf_decision.pub_printer
+            decisions.append(conf_decision)
+            
             
         
         
@@ -756,7 +760,7 @@ def base_tree(
                     
             actions = action_before + action_after   
             assert h is not None
-            from_h = len(plan) - 1 - plan[::-1].index("N") if "N" in plan else 0
+            from_h = len(plan) - 1 - plan[::-1].index("N")# if "N" in plan else 0
             decisions.append(
                 LinkEntry(
                     index_of_pub=h,
@@ -788,7 +792,7 @@ def base_tree(
     for a_ind, st in enumerate(whole[h:], start=h):
         if st == "A":
             break
-    if whole[a_ind] != "H":
+    if whole[a_ind] == "H":
         a_ind += 1
     starting_node = BaseNode(
         slot=Slot(slot, phase=0),
@@ -797,7 +801,7 @@ def base_tree(
                 actions=[
                     ActionSlot(
                         action=ActionType.PROPOSE,
-                        slot=sl,
+                        slot=Slot(sl, phase=0),
                     )
                     for sl in range(slot, slot + h)
                 ],
@@ -814,33 +818,36 @@ def base_tree(
         state=None,
         reduced=False
     )
-    act_node = starting_node
-    first = True
+    starting_node
     for decision in decisions:
         shift_slot = len(decision.pre_printer)
-        if first:
-            first = False
-            from_fork = BaseNode(
-                slot=Slot(slot + shift_slot, phase=0),
-                links=[],
-                state=None,
-                reduced=False,
+        
+        from_fork = BaseNode(
+            slot=Slot(slot + shift_slot, phase=0),
+            links=[],
+            state=None,
+            reduced=False,
+        )
+        starting_node.links.append(
+            BaseLink(
+                actions=[
+                    ActionSlot(
+                        action=ActionType.PROPOSE if st == "C" else ActionType.MISS,
+                        slot=Slot(sl, phase=0),
+                    )
+                    for sl, st in enumerate(decision.pre_printer, start = slot)
+                ] + [
+                    ActionSlot(
+                        action=ActionType.KEEP_VOTES,
+                        slot=Slot(slot + shift_slot + 1, phase=0),
+                    )    
+                ],
+                printer=decision.pre_printer,
+                node=from_fork,
+                state=LinkState.SOLID,
             )
-            starting_node.links.append(
-                BaseLink(
-                    actions=[
-                        ActionSlot(
-                            action=ActionType.PROPOSE if st == "C" else ActionType.MISS,
-                            slot=Slot(sl, phase=0),
-                        )
-                        for sl, st in enumerate(decision.pre_printer, start = slot)
-                    ],
-                    printer=decision.pre_printer,
-                    node=from_fork,
-                    state=LinkState.SOLID,
-                )
-            )
-            act_latest = from_fork
+        )
+        act_latest = from_fork
         
         
         adv_start_to_cluster: dict[int, list[ForkingEntry]] = defaultdict(list)
@@ -849,16 +856,17 @@ def base_tree(
         for adv_start, adv_start_end in zip(adv_starts[:-1], adv_starts[1:]):
             while ind_of_possib < len(sort_possibs) and adv_start <= sort_possibs[ind_of_possib].destination < adv_start_end:
                 adv_start_to_cluster[adv_start].append(sort_possibs[ind_of_possib])
+                ind_of_possib += 1
         # AAAAHA
         viable_cluster_starts = sorted(list(adv_start_to_cluster))
         #first = True
         
         for adv_start in viable_cluster_starts:
             honest_first = adv_start - 1
-            while honest_first >= 0 and whole[honest_first] == "H":
+            while honest_first >= slot and whole[honest_first - slot] == "H":
                 honest_first -= 1
             honest_first += 1
-            assert whole[honest_first] == "H"
+            assert whole[honest_first - slot] == "H"
             assert "N" in decision.pub_printer
             ind_of_priv = 0
             for ind_of_priv, st in enumerate(decision.pub_printer):
@@ -872,11 +880,11 @@ def base_tree(
                 alphas=alphas[shift_slot:],
                 slot=slot + shift_slot,
                 previous=previous,
-                pub_printer=decision.pub_printer + before[h:honest_first].replace("A", "N").replace("H", "C"),
+                pub_printer=decision.pub_printer + before[h:honest_first - slot].replace("A", "N").replace("H", "C"),
                 index_of_priv=ind_of_priv,
                 index_of_pub=decision.index_of_pub - shift_slot,
                 first_honest_cluster=h - shift_slot,
-                current_honest_cluster=honest_first - shift_slot,
+                current_honest_cluster=honest_first - shift_slot - slot,
                 is_confident=decision.is_confident,
             )
             act_latest.links.append(
@@ -888,16 +896,76 @@ def base_tree(
                 )
             )
             act_latest = hr.clean_out
-            # TODO: connect hr.clean_out to regret + forks
-        
+
+            # regret
+            hr.clean_out.links.append(
+                BaseLink(
+                    actions=[ActionSlot(
+                        action=ActionType.FLUSH,
+                        slot=Slot(slot + a_ind, phase=0),
+                    )],
+                    printer=decision.pub_printer + whole[h:a_ind].replace("A", "N").replace("H", "C"),
+                    node=BaseNode(
+                        slot=Slot(slot + a_ind, phase=0),
+                        links=[],
+                        state=NodeState.JUSTIFIED,
+                        reduced=True,
+                    ),
+                    state=LinkState.WEAK,
+                )
+            )
+            
+            for possibility in decision.forking_possibilities:
+                actions = [
+                    ActionSlot(
+                        action=ActionType.RELEASE_WITHHELD,
+                        slot=Slot(possibility.destination - 1 - int(possibility.is_strong), phase=1),
+                        reference_slot=sl,
+                    )
+                    for sl in possibility.withheld_blocks
+                ] + [
+                    ActionSlot(
+                        action=(ActionType.VOTE_STRONG
+                        if possibility.is_strong
+                        else ActionType.VOTE_WEAK),
+                        slot=Slot(possibility.destination - 1 - int(possibility.is_strong), phase=1),
+                        reference_slot=possibility.withheld_blocks[0],
+                    )
+                ]
+                act_latest.links.append(
+                    BaseLink(
+                        actions=actions,
+                        printer=possibility.fork_printer + whole[h:possibility.destination - slot].replace("A", "C").replace("H", "N"),
+                        node=BaseNode(
+                            slot=Slot(possibility.destination, phase=0),
+                            links=[],
+                            state=NodeState.JUSTIFIED,
+                            reduced=True,
+                        ),
+                        state=LinkState.SOLID,
+                    )
+                )
 
     
 
-    # as_state =
+    return starting_node
 
+def generate_tree(
+    attack_string: str, alphas: list[float]
+) -> dict[int, BaseNode | None]:
+    before, after = attack_string.split(".")
+    assert len(before) + len(after) - 1 == len(alphas)
+    result: dict[int, BaseNode | None] = {}
+    for ind in range(1, len(before) + 1):
+        result[32 - ind] = base_tree(f"{before[-ind:]}.{after}", alphas=alphas[len(alphas)-ind-(len(after)-1):], previous={k: bool(v) for k, v in result.items()})
+    return result
 
 if __name__ == "__main__":
-    base_tree("A" * 16 + "HA.", alphas=[0.34] * (16 + 2), previous={**{i: True for i in range(30-16, 30)}, **{30: False, 31: True}})
+    #n = 10
+    trees = generate_tree("AHAAHA.A", alphas=[0.14001] * 6)
+    print({k: bool(v) for k, v in trees.items()})
+    #tr = base_tree("A" * n + "HA.", alphas=[0.34] * (n + 2), previous={**{i: True for i in range(30-n, 30)}, **{30: False, 31: True}})
+    #tr.print()
     """
     hr = honest_region(
         attack_string="AHH.A",
