@@ -1,4 +1,5 @@
 from collections import defaultdict
+from copy import deepcopy
 from dataclasses import dataclass
 from enum import Enum
 from typing import Literal, Sequence
@@ -23,7 +24,7 @@ class ActionType(Enum):
     KEEP_VOTES = "KEEP_VOTES"
 
 
-@dataclass
+@dataclass(frozen=True)
 class Slot:
     num: int
     phase: int
@@ -480,6 +481,43 @@ class LinkEntry:
     is_confident: bool
     forking_possibilities: list[ForkingEntry]
 
+@dataclass
+class LongForkEntry:
+    node: BaseNode
+    actions: list[ActionSlot]
+    fork_printer: str
+    regret_printer: str
+
+
+def fork_between(act_latest: LongForkEntry, roi: str, adv_start: int, node: BaseNode) -> list[LongForkEntry]:
+    res: list[LongForkEntry] = []
+    num_of_as = roi.count("A")
+    for cfg in range(2 ** num_of_as):
+        b_cfg = bin(cfg)[2:].rjust(num_of_as, "0")
+        ind_of_A = 0
+        actions: list[ActionSlot] = []
+        fork_printer: list[str] = []
+        regret_printer: list[str] = []
+        for sl, st in enumerate(roi, start=adv_start):
+            if st == "A":
+                actions.append(ActionSlot(
+                    action=ActionType.PROPOSE if b_cfg[ind_of_A] == "0" else ActionType.WITHHOLD,
+                    slot=Slot(sl, phase=0),
+                ))
+                ind_of_A += 1
+                fork_printer.append("N" if b_cfg[ind_of_A] == "0" else "C")
+                regret_printer.append("C" if b_cfg[ind_of_A] == "0" else "N")
+            else:
+                fork_printer.append("N")
+                regret_printer.append("C")
+            
+        res.append(LongForkEntry(
+            node=node,
+            actions=actions,
+            fork_printer=act_latest.fork_printer + "".join(fork_printer),
+            regret_printer=act_latest.regret_printer + "".join(regret_printer),
+        ))
+    return res
 
 def base_tree(
     attack_string: str, alphas: list[float], previous: dict[int, bool]
@@ -811,6 +849,12 @@ def base_tree(
             break
     if whole[a_ind] == "H":
         a_ind += 1
+    
+    # TODO: ONLY THOSE STARTS WHERE ITS AN ATTACK STRING FROM THERE, SO VALID INNER REGRET
+    all_dests = sorted(list({entry.destination for decision in decisions for entry in decision.forking_possibilities}))
+    all_relevant_starts = sorted(list({(adv_s, adv_e) for dest in all_dests for adv_s, adv_e in zip(adv_starts[:-1], adv_starts[1:]) if adv_s <= dest < adv_e}), key=lambda x: x[0])
+    nofork_slot = all_relevant_starts[0][0]
+    
     starting_node = BaseNode(
         slot=Slot(slot, phase=0),
         links=[
@@ -820,11 +864,12 @@ def base_tree(
                         action=ActionType.PROPOSE,
                         slot=Slot(sl, phase=0),
                     )
-                    for sl in range(slot, slot + h)
+                    for sl, st in enumerate(attack_string[:nofork_slot - slot], start=slot)
+                    if st == "A"
                 ],
-                printer="C" * a_ind,
+                printer="C" * (nofork_slot - slot),
                 node=BaseNode(
-                    slot=Slot(slot + a_ind, phase=0),
+                    slot=Slot(nofork_slot, phase=0),
                     links=[],
                     state=NodeState.JUSTIFIED,
                     reduced=True,
@@ -835,7 +880,7 @@ def base_tree(
         state=None,
         reduced=False,
     )
-    starting_node
+    
     for decision in decisions:
         shift_slot = len(decision.pre_printer)
 
@@ -865,7 +910,21 @@ def base_tree(
                 state=LinkState.SOLID,
             )
         )
-        act_latest = from_fork
+        base_todos = LongForkEntry(
+            node=from_fork,
+            actions=decision.actions,
+            fork_printer="",
+            regret_printer="",
+        )
+        
+        todos = fork_between(
+            act_latest=base_todos,
+            roi=whole[h:adv_starts[0]],
+            adv_start=slot + h,
+            node=from_fork
+        )
+        for todo in todos:
+            todo.actions = decision.actions + todo.actions
 
         adv_start_to_cluster: dict[int, list[ForkingEntry]] = defaultdict(list)
         sort_possibs = sorted(
@@ -883,7 +942,9 @@ def base_tree(
         viable_cluster_starts = sorted(list(adv_start_to_cluster))
         # first = True
 
-        for adv_start in viable_cluster_starts:
+        
+        
+        for adv_start, adv_end in zip(viable_cluster_starts, viable_cluster_starts[1:] + [None]):
             honest_first = adv_start - 1
             while honest_first >= slot and whole[honest_first - slot] == "H":
                 honest_first -= 1
@@ -894,93 +955,116 @@ def base_tree(
             for ind_of_priv, st in enumerate(decision.pub_printer):
                 if st == "N":
                     break
+            
+            next_todos: list[LongForkEntry] = []
+            for act_latest in todos:
+                
 
-            hr = honest_region(
-                attack_string=attack_string[shift_slot:],
-                alphas=alphas[shift_slot:],
-                slot=slot + shift_slot,
-                previous=previous,
-                pub_printer=decision.pub_printer
-                + before[h : honest_first - slot].replace("A", "N").replace("H", "C"),
-                index_of_priv=ind_of_priv,
-                index_of_pub=decision.index_of_pub - shift_slot,
-                first_honest_cluster=h - shift_slot,
-                current_honest_cluster=honest_first - shift_slot - slot,
-                is_confident=decision.is_confident,
-            )
-            act_latest.links.append(
-                BaseLink(
-                    actions=[],
-                    printer="",
-                    node=hr.first,
-                    state=LinkState.SOLID,
+                hr = honest_region(
+                    attack_string=attack_string[shift_slot:],
+                    alphas=alphas[shift_slot:],
+                    slot=slot + shift_slot,
+                    previous=previous,
+                    pub_printer=decision.pub_printer
+                    + "C" * (adv_start - honest_first), #before[h : honest_first - slot].replace("A", "N").replace("H", "C"),
+                    index_of_priv=ind_of_priv,
+                    index_of_pub=decision.index_of_pub - shift_slot,
+                    first_honest_cluster=h - shift_slot,
+                    current_honest_cluster=honest_first - shift_slot - slot,
+                    is_confident=decision.is_confident,
                 )
-            )
-            act_latest = hr.clean_out
-
-            # regret
-            hr.clean_out.links.append(
-                BaseLink(
-                    actions=[
-                        ActionSlot(
-                            action=ActionType.FLUSH,
-                            slot=Slot(slot + a_ind, phase=0),
-                        )
-                    ],
-                    printer=decision.pub_printer
-                    + whole[h:a_ind].replace("A", "N").replace("H", "C"),
-                    node=BaseNode(
-                        slot=Slot(slot + a_ind, phase=0),
-                        links=[],
-                        state=NodeState.JUSTIFIED,
-                        reduced=True,
-                    ),
-                    state=LinkState.WEAK,
-                )
-            )
-
-            for possibility in decision.forking_possibilities:
-                actions = [
-                    ActionSlot(
-                        action=ActionType.RELEASE_WITHHELD,
-                        slot=Slot(
-                            possibility.destination - 1 - int(possibility.is_strong),
-                            phase=1,
-                        ),
-                        reference_slot=sl,
-                    )
-                    for sl in possibility.withheld_blocks
-                ] + [
-                    ActionSlot(
-                        action=(
-                            ActionType.VOTE_STRONG
-                            if possibility.is_strong
-                            else ActionType.VOTE_WEAK
-                        ),
-                        slot=Slot(
-                            possibility.destination - 1 - int(possibility.is_strong),
-                            phase=1,
-                        ),
-                        reference_slot=possibility.withheld_blocks[0],
-                    )
-                ]
-                act_latest.links.append(
+                act_latest.node.links.append(
                     BaseLink(
-                        actions=actions,
-                        printer=possibility.fork_printer
-                        + whole[h : possibility.destination - slot]
-                        .replace("A", "C")
-                        .replace("H", "N"),
+                        actions=act_latest.actions,
+                        printer="",
+                        node=hr.first,
+                        state=LinkState.SOLID,
+                    )
+                )
+                #act_latest = hr.clean_out
+
+                # regret # TODO
+                hr.clean_out.links.append(
+                    BaseLink(
+                        actions=[
+                            ActionSlot(
+                                action=ActionType.FLUSH,
+                                slot=Slot(slot + adv_starts[0], phase=0),
+                            )
+                        ],
+                        printer=decision.pub_printer + act_latest.regret_printer
+                        + whole[h:a_ind].replace("A", "N").replace("H", "C"),
                         node=BaseNode(
-                            slot=Slot(possibility.destination, phase=0),
+                            slot=Slot(slot + a_ind, phase=0),
                             links=[],
                             state=NodeState.JUSTIFIED,
                             reduced=True,
                         ),
-                        state=LinkState.SOLID,
+                        state=LinkState.WEAK,
                     )
                 )
 
+                for possibility in decision.forking_possibilities:
+                    actions = [
+                        ActionSlot(
+                            action=ActionType.MISS,
+                            slot=Slot(sl, phase=0),
+                        )
+                        for sl in range(adv_start, max(adv_start, possibility.destination - 1))
+                    ] +[
+                        ActionSlot(
+                            action=ActionType.RELEASE_WITHHELD,
+                            slot=Slot(
+                                possibility.destination - 1 - int(possibility.is_strong),
+                                phase=1,
+                            ),
+                            reference_slot=sl,
+                        )
+                        for sl in possibility.withheld_blocks
+                    ] + [
+                        ActionSlot(
+                            action=(
+                                ActionType.VOTE_STRONG
+                                if possibility.is_strong
+                                else ActionType.VOTE_WEAK
+                            ),
+                            slot=Slot(
+                                possibility.destination - 1 - int(possibility.is_strong),
+                                phase=1,
+                            ),
+                            reference_slot=possibility.withheld_blocks[0],
+                        )
+                    ]
+                    act_latest.links.append(
+                        BaseLink(
+                            actions=actions,
+                            printer=possibility.fork_printer + act_latest.fork_printer +
+                            + whole[h : possibility.destination - slot]
+                            .replace("A", "C")
+                            .replace("H", "N"),
+                            node=BaseNode(
+                                slot=Slot(possibility.destination, phase=0),
+                                links=[],
+                                state=NodeState.JUSTIFIED,
+                                reduced=True,
+                            ),
+                            state=LinkState.SOLID,
+                        )
+                    )
+                
+                if adv_end is not None:
+                    roi = whole[adv_start - slot: adv_end - slot]
+                    next_todos.extend(fork_between(
+                        act_latest=act_latest,
+                        roi=roi,
+                        adv_start=adv_start,
+                        node=hr.clean_out,
+                    ))
+                    
+                    
+                
+                
+            todos = next_todos
     return starting_node
 
 
