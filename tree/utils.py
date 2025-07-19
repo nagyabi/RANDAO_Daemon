@@ -81,12 +81,6 @@ class HonestRegion:
     clean_out: BaseNode
 
 
-
-
-
-
-
-
 # @dataclass
 # class ForkPossibility:
 #    destination: int
@@ -110,22 +104,25 @@ class LinkEntry:
     is_confident: bool
     forking_possibilities: list[ForkingEntry]
 
+
 @dataclass
 class LongForkPossib:
     actions: list[ActionSlot]
     fork_printer: str
     regret_printer: str
 
+
 @dataclass
 class LongForkEntry(LongForkPossib):
     node: BaseNode
-    
 
 
-def fork_between(act_latest: LongForkEntry, roi: str, slot_start: int) -> list[LongForkPossib]:
+def fork_between(
+    act_latest: LongForkEntry, roi: str, slot_start: int
+) -> list[LongForkPossib]:
     res: list[LongForkEntry] = []
     num_of_as = roi.count("A")
-    for cfg in range(2 ** num_of_as):
+    for cfg in range(2**num_of_as):
         b_cfg = bin(cfg)[2:].rjust(num_of_as, "0")
         ind_of_A = 0
         actions: list[ActionSlot] = []
@@ -133,21 +130,29 @@ def fork_between(act_latest: LongForkEntry, roi: str, slot_start: int) -> list[L
         regret_printer: list[str] = []
         for sl, st in enumerate(roi, start=slot_start):
             if st == "A":
-                actions.append(ActionSlot(
-                    action=ActionType.PROPOSE if b_cfg[ind_of_A] == "0" else ActionType.WITHHOLD,
-                    slot=Slot(sl, phase=0),
-                ))
-                
+                actions.append(
+                    ActionSlot(
+                        action=(
+                            ActionType.PROPOSE
+                            if b_cfg[ind_of_A] == "0"
+                            else ActionType.WITHHOLD
+                        ),
+                        slot=Slot(sl, phase=0),
+                    )
+                )
+
                 fork_printer.append("N" if b_cfg[ind_of_A] == "0" else "C")
                 regret_printer.append("C" if b_cfg[ind_of_A] == "0" else "N")
                 ind_of_A += 1
             else:
                 fork_printer.append("N")
                 regret_printer.append("C")
-            
-        res.append(LongForkPossib(
-            actions=actions,
-            fork_printer=act_latest.fork_printer + "".join(fork_printer),
-            regret_printer=act_latest.regret_printer + "".join(regret_printer),
-        ))
+
+        res.append(
+            LongForkPossib(
+                actions=actions,
+                fork_printer=act_latest.fork_printer + "".join(fork_printer),
+                regret_printer=act_latest.regret_printer + "".join(regret_printer),
+            )
+        )
     return res

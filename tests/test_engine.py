@@ -19,19 +19,23 @@ arguments = [
     (32, 0.2001, True),
 ]
 
+
 @pytest.mark.parametrize("base_slot, alpha, success", arguments)
 def test_simple_ex_ante(base_slot: int, alpha: float, success: bool):
     engine = Engine(
         base_head_slot=base_slot,
         slot=Slot(base_slot + 1, 0),
-        slot_to_alphas=frozendict({base_slot + 1: alpha, base_slot + 2: alpha}), # minimal info
-        slot_to_owner=frozendict({base_slot + 1: "A", base_slot + 2: "H", base_slot + 3: "A"}),
+        slot_to_alphas=frozendict(
+            {base_slot + 1: alpha, base_slot + 2: alpha}
+        ),  # minimal info
+        slot_to_owner=frozendict(
+            {base_slot + 1: "A", base_slot + 2: "H", base_slot + 3: "A"}
+        ),
         blocks=frozendict({}),
         remaining_votes=frozendict({base_slot + 1: alpha, base_slot + 2: alpha}),
         stuck=False,
     )
-    
-    
+
     n_plus_1_1 = engine.progress(
         proposed=[],
         votes=[],
@@ -45,9 +49,13 @@ def test_simple_ex_ante(base_slot: int, alpha: float, success: bool):
         votes=[],
     )
     n_plus_3_0 = n_plus_2_1.progress(
-        proposed=[ProposeBlock(
-            block=Block(slot=base_slot + 1, parent_slot=base_slot, votes=0.0, on_time=False),
-        )],
+        proposed=[
+            ProposeBlock(
+                block=Block(
+                    slot=base_slot + 1, parent_slot=base_slot, votes=0.0, on_time=False
+                ),
+            )
+        ],
         votes=[
             Vote(
                 from_slot=base_slot + 1,
@@ -58,19 +66,25 @@ def test_simple_ex_ante(base_slot: int, alpha: float, success: bool):
                 from_slot=base_slot + 2,
                 to_slot=base_slot + 1,
                 amount=alpha,
-            )
-        ]
+            ),
+        ],
     )
     assert n_plus_3_0.head() == base_slot + 2
-    
+
     n_plus_3_1 = n_plus_3_0.progress(
-        proposed=[ProposeBlock(
-            block=Block(slot=base_slot + 3, parent_slot=base_slot + 1, votes=0.0, on_time=True),
-        )],
+        proposed=[
+            ProposeBlock(
+                block=Block(
+                    slot=base_slot + 3,
+                    parent_slot=base_slot + 1,
+                    votes=0.0,
+                    on_time=True,
+                ),
+            )
+        ],
         votes=[],
     )
     if success:
         assert n_plus_3_1.head() == base_slot + 3
     else:
         assert n_plus_3_1.head() == base_slot + 2
-    

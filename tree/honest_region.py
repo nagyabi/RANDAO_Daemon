@@ -1,5 +1,15 @@
-from tree.utils import ActionSlot, ActionType, BaseLink, BaseNode, HonestRegion, LinkState, NodeState, Slot
+from tree.utils import (
+    ActionSlot,
+    ActionType,
+    BaseLink,
+    BaseNode,
+    HonestRegion,
+    LinkState,
+    NodeState,
+    Slot,
+)
 from utils import EPSILON, PROPOSER_BOOST
+
 
 class VoteChecker:
     def __init__(
@@ -89,7 +99,7 @@ class VoteChecker:
             good += 1 - self.remaining_votes[self.current_index + 1]
         else:
             new_stuck = True
-        
+
         if self.head_is_pub:
             pub_votes, priv_votes = evil, good
             index_of_priv = ind
