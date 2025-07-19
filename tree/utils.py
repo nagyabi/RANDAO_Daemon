@@ -1,0 +1,153 @@
+from dataclasses import dataclass
+from enum import Enum
+from typing import Literal, Sequence
+
+
+class ActionType(Enum):
+    PROPOSE = "PROPOSE"
+    MISS = "MISS"
+    WITHHOLD = "WITHHOLD"
+    PRIV_PROPOSE = "PRIV_PROPOSE"
+    RELEASE_PRIVPROP = "RELEASE_PRIVPROP"
+    RELEASE_WITHHELD = "RELEASE_WITHHELD"
+    RELEASE_ALL_WITHHELD = "RELEASE_ALL_WITHHELD"
+    VOTE_STRONG = "VOTE_STRONG"
+    VOTE_WEAK = "VOTE_WEAK"
+    FLUSH = "FLUSH"
+    VOTE_NORMALLY = "VOTE_NORMALLY"
+    KEEP_VOTES = "KEEP_VOTES"
+
+
+@dataclass(frozen=True)
+class Slot:
+    num: int
+    phase: int
+
+
+@dataclass
+class ActionSlot:
+    action: ActionType
+    slot: Slot
+    reference_slot: int | None = None
+
+
+class LinkState(Enum):
+    SOLID = 1  # solid action
+    WEAK = 0  # While noforking or regret are possible actions, these do NOT justify a node.
+
+
+class NodeState(Enum):
+    JUSTIFIED = 1  # reduced or there is a solid link leading to a justified node
+    ABORTED = 0
+
+
+@dataclass
+class BaseLink:
+    actions: Sequence[ActionSlot]
+    printer: Sequence[Literal["C", "N"]]
+    node: "BaseNode"
+    state: LinkState
+
+    def print(self, intend: str = ""):
+        print(f"{intend}Actions:")
+        for action in self.actions:
+            print(
+                f"{intend}  {action.action.value} - ({action.slot.num} - {action.slot.phase})"
+            )
+            if action.reference_slot is not None:
+                print(f"{intend}    --> referring to slot={action.reference_slot}")
+        print(f"{intend}Printer='{self.printer}'")
+        self.node.print(intend=intend + "  ")
+
+
+@dataclass
+class BaseNode:
+    slot: Slot
+    links: list[BaseLink]
+    state: NodeState | None
+    reduced: bool  # whether its reduced to a previous state
+
+    def print(self, intend: str = ""):
+        print(f"{intend}STATE")
+        print(f"{intend}Slot: {self.slot.num} - {self.slot.phase}")
+        print(f"{intend}Links:")
+        for link in self.links:
+            link.print(intend=intend + "  ")
+
+
+@dataclass
+class HonestRegion:
+    first: BaseNode
+    clean_out: BaseNode
+
+
+
+
+
+
+
+
+# @dataclass
+# class ForkPossibility:
+#    destination: int
+#    is_strong: bool
+
+
+@dataclass
+class ForkingEntry:
+    withheld_blocks: list[int]
+    fork_printer: str
+    destination: int
+    is_strong: bool
+
+
+@dataclass
+class LinkEntry:
+    index_of_pub: int
+    actions: list[ActionSlot]
+    pre_printer: str
+    pub_printer: str
+    is_confident: bool
+    forking_possibilities: list[ForkingEntry]
+
+@dataclass
+class LongForkPossib:
+    actions: list[ActionSlot]
+    fork_printer: str
+    regret_printer: str
+
+@dataclass
+class LongForkEntry(LongForkPossib):
+    node: BaseNode
+    
+
+
+def fork_between(act_latest: LongForkEntry, roi: str, slot_start: int) -> list[LongForkPossib]:
+    res: list[LongForkEntry] = []
+    num_of_as = roi.count("A")
+    for cfg in range(2 ** num_of_as):
+        b_cfg = bin(cfg)[2:].rjust(num_of_as, "0")
+        ind_of_A = 0
+        actions: list[ActionSlot] = []
+        fork_printer: list[str] = []
+        regret_printer: list[str] = []
+        for sl, st in enumerate(roi, start=slot_start):
+            if st == "A":
+                actions.append(ActionSlot(
+                    action=ActionType.PROPOSE if b_cfg[ind_of_A] == "0" else ActionType.WITHHOLD,
+                    slot=Slot(sl, phase=0),
+                ))
+                
+                fork_printer.append("N" if b_cfg[ind_of_A] == "0" else "C")
+                regret_printer.append("C" if b_cfg[ind_of_A] == "0" else "N")
+                ind_of_A += 1
+            else:
+                fork_printer.append("N")
+                regret_printer.append("C")
+            
+        res.append(LongForkPossib(
+            actions=actions,
+            fork_printer=act_latest.fork_printer + "".join(fork_printer),
+            regret_printer=act_latest.regret_printer + "".join(regret_printer),
+        ))
+    return res
