@@ -22,6 +22,12 @@ same_alpha_non_rec_arguments = [
     ("AAHA.H", 0.163),
     ("AAHA.H", 0.201),
     ("AHHA.H", 0.401),
+    ("AH.H", 0.401),
+    ("AHAAHA.H", 0.2001),
+    ("AHH.A", 0.321),
+    ("AHAAHA.H", 0.401),
+    ("AHA.H", 0.401),
+    ("AAHA.H", 0.401),
 ]
 
 @pytest.mark.parametrize("attack_string, alpha", same_alpha_non_rec_arguments)
@@ -78,14 +84,15 @@ def test_same_alpha_non_recursive_generate_tree(attack_string: str, alpha: float
                 alphas=[alpha] * (slot_end - slot_0),
                 attack_string=new_before + "." + after,
             )
-            if any(act.action == ActionType.FLUSH for act in actions): # TODO: DELETE
-                pass
-            transformer.append(actions)
+            
+            try:
+                transformer.append(actions)
+            except Exception as e:
+                raise e
             max_slot = max(*[act.slot for act in actions], Slot(32 - 1, 1))
+            
             while engine.slot <= max_slot:
                 try:
-                    if any([act.action == ActionType.FORK_STRONG for act in actions]) and actions[0].action == ActionType.PROPOSE:
-                        pass
                     curr_actions = transformer.progress()
                 except Exception as e:
                     raise e

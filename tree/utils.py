@@ -1,8 +1,65 @@
 from dataclasses import dataclass
 from enum import Enum
+from numbers import Real
 from typing import Literal, Sequence
 from functools import total_ordering
 
+@dataclass(frozen=True)
+class VoteInterval:
+    low: float
+    up: float
+    
+    def __eq__(self, other: "Real | VoteInterval"):
+        if isinstance(other, Real):
+            return self.low == self.up == other
+        elif isinstance(other, VoteInterval):
+            return self.low == other.low and self.up == other.up
+        return False
+    
+    def __add__(self, other: "Real | VoteInterval") -> "VoteInterval":
+        if isinstance(other, Real):
+            return VoteInterval(self.low + other, self.up + other)
+        elif isinstance(other, VoteInterval):
+            return VoteInterval(self.low + other.low, self.up + other.up)
+        raise ValueError
+    
+    def __neg__(self) -> "VoteInterval":
+        return VoteInterval(-self.up, -self.low)
+    
+    def __sub__(self, other: "Real | VoteInterval") -> "VoteInterval":
+        return self.__add__(other.__neg__())
+        
+    def __lt__(self, other: "Real | VoteInterval") -> bool | None:
+        if isinstance(other, Real):
+            if self.low <= other <= self.up:
+                return None
+            return self.up < other
+        elif isinstance(other, VoteInterval):
+            if self.up < other.low:
+                return True
+            if self.low > other.up:
+                return False
+            return None
+        raise ValueError
+        
+    def __le__(self, other: "Real | VoteInterval") -> bool | None:
+        if isinstance(other, Real):
+            if self.low < other < self.up:
+                return None
+            return self.up <= other
+        elif isinstance(other, VoteInterval):
+            if self.up <= other.low:
+                return True
+            if self.low >= other.up:
+                return False
+            return None
+        raise ValueError
+    
+    def __gt__(self, other: "Real | VoteInterval") -> bool | None:
+        return other.__lt__(self)
+    
+    def __ge__(self, other: "Real | VoteInterval") -> bool | None:
+        return other.__le__(self)
 
 class ActionType(Enum):
     PROPOSE = "PROPOSE"
@@ -119,6 +176,7 @@ class LongForkPossib:
     actions: list[ActionSlot]
     fork_printer: str
     regret_printer: str
+    withheld_blocks: tuple[int]
 
 
 @dataclass
@@ -137,6 +195,7 @@ def fork_between(
         actions: list[ActionSlot] = []
         fork_printer: list[str] = []
         regret_printer: list[str] = []
+        withheld: list[int] = []
         for sl, st in enumerate(roi, start=slot_start):
             if st == "A":
                 actions.append(
@@ -152,6 +211,8 @@ def fork_between(
 
                 fork_printer.append("N" if b_cfg[ind_of_A] == "0" else "C")
                 regret_printer.append("C" if b_cfg[ind_of_A] == "0" else "N")
+                if b_cfg[ind_of_A] == "1":
+                    withheld.append(sl)
                 ind_of_A += 1
             else:
                 fork_printer.append("N")
@@ -162,6 +223,7 @@ def fork_between(
                 actions=actions,
                 fork_printer=act_latest.fork_printer + "".join(fork_printer),
                 regret_printer=act_latest.regret_printer + "".join(regret_printer),
+                withheld_blocks=tuple([*act_latest.withheld_blocks, *withheld])
             )
         )
     return res

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from frozendict import frozendict
 
-from tree.utils import ActionSlot, Slot, ActionType
+from tree.utils import ActionSlot, Slot, ActionType, VoteInterval
 from utils import EPSILON, PROPOSER_BOOST
 
 
@@ -12,7 +12,7 @@ from utils import EPSILON, PROPOSER_BOOST
 class Block:
     slot: int
     parent_slot: int
-    votes: float
+    votes: VoteInterval
 
     on_time: bool
 
@@ -46,7 +46,7 @@ class Engine:
     stuck: bool  # TODO: REMOVE
 
     def head(self) -> int:
-        slot_to_acc_votes: dict[int, float] = {}
+        slot_to_acc_votes: dict[int, VoteInterval] = {}
         for slot in sorted(list(self.blocks)):
 
             slot_to_acc_votes[slot] = self.blocks[slot].votes
@@ -65,7 +65,7 @@ class Engine:
         head = self.base_head_slot
         while head in slot_to_desc:
             votes = [(desc, slot_to_acc_votes[desc]) for desc in slot_to_desc[head]]
-            best = max(votes, key=lambda x: x[1])
+            best = max(votes, key=lambda x: x[1].low)
             assert all([vote < best[1] for slot, vote in votes if slot != best[0]])
             head = best[0]
 
@@ -76,15 +76,16 @@ class Engine:
         new_blocks = dict(self.blocks)
         new_remaining_votes = dict(self.remaining_votes)
         new_stuck = False
-        head = self.head()
+        
         if self.slot.phase == 0:
             if self.slot_to_owner[self.slot.num] == "H":
                 assert not proposed
                 assert not votes
+                head = self.head()
                 new_blocks[self.slot.num] = Block(
                     slot=self.slot.num,
                     parent_slot=head,
-                    votes=0.0,
+                    votes=VoteInterval(0.0, 0.0),
                     on_time=True,
                 )
             else:
@@ -131,27 +132,36 @@ class Engine:
                 stuck=False,
             )
             adv_head = advance.head()
-            if adv_head != head: # TODO: DELETE
-                pass
-                adv_head = advance.head()
-            assert (
-                adv_head == head
-            )  # whether getting the new votes or not, it should not influence current voting
+            head = self.head()
+            #assert (
+            #    adv_head == head
+            #)  # whether getting the new votes or not, it should not influence current voting
 
             if self.slot.num in self.remaining_votes:
                 if head != self.base_head_slot:
 
-                    new_blocks[head] = Block(
-                        slot=new_blocks[head].slot,
-                        parent_slot=new_blocks[head].parent_slot,
-                        votes=new_blocks[head].votes
-                        + 1
-                        - self.slot_to_alphas[self.slot.num],
-                        on_time=new_blocks[head].on_time,
-                    )
+                    if head == adv_head:
+                        new_blocks[head] = Block(
+                            slot=new_blocks[head].slot,
+                            parent_slot=new_blocks[head].parent_slot,
+                            votes=new_blocks[head].votes
+                            + 1
+                            - self.slot_to_alphas[self.slot.num],
+                            on_time=new_blocks[head].on_time,
+                        )
+                    else:
+                        for h in [head, adv_head]:
+                            new_blocks[h] = Block(
+                                slot=new_blocks[h].slot,
+                                parent_slot=new_blocks[h].parent_slot,
+                                votes=new_blocks[h].votes
+                                + VoteInterval(0.0, 1 - self.slot_to_alphas[self.slot.num]),
+                                on_time=new_blocks[head].on_time,
+                            )
                 for vote in votes:
                     if vote.from_slot == self.slot.num:
                         assert new_remaining_votes[vote.from_slot] >= vote.amount
+                        
                         assert vote.from_slot >= vote.to_slot
                         new_remaining_votes[vote.from_slot] -= vote.amount
                         if vote.to_slot != self.base_head_slot:
@@ -219,16 +229,15 @@ class ActionTransformer:
 
     def append(self, actions: list[ActionSlot]) -> None:
         self.todo_actions.extend(actions)
-        assert all(
-            [
-                act1.slot.num < act2.slot.num
-                or (
-                    act1.slot.num == act2.slot.num
-                    and act1.slot.phase <= act2.slot.phase
-                )
-                for act1, act2 in zip(self.todo_actions[:-1], self.todo_actions[1:])
-            ]
-        )
+        try:
+            assert all(
+                [
+                    act1.slot <= act2.slot
+                    for act1, act2 in zip(self.todo_actions[:-1], self.todo_actions[1:])
+                ]
+            )
+        except Exception as e:
+            raise e
 
     def progress(self) -> list[Action]:
         result: list[Action] = []
@@ -276,10 +285,7 @@ class ActionTransformer:
                 case ActionType.RELEASE_ALL_WITHHELD:
                     result.extend(self.release_all_withheld())
                 case ActionType.VOTE_STRONG:
-                    try:
-                        result.extend(self.__vote(self.todo_actions[self.action_index], is_strong=True))
-                    except Exception as e:
-                        raise e
+                    result.extend(self.__vote(self.todo_actions[self.action_index], is_strong=True))
                 case ActionType.FORK_STRONG:
                     result.extend(self.fork_strong())
                 case ActionType.VOTE_WEAK:
@@ -331,7 +337,7 @@ class ActionTransformer:
                 block=Block(
                     slot=action.slot.num,
                     parent_slot=prev_head,
-                    votes=0.0,
+                    votes=VoteInterval(0.0, 0.0),
                     on_time=True,
                 )
             ),
@@ -355,12 +361,12 @@ class ActionTransformer:
                 block=Block(
                     slot=slot,
                     parent_slot=prev_slot,
-                    votes=0.0,
+                    votes=VoteInterval(0.0, 0.0),
                     on_time=slot == self.slot.num and self.slot.phase == 0,
                 )
             ))
         
-        assert self.public_branch
+        assert not self.public_branch
         self.head = self.privprop_blocks[-1]
         self.public_branch = self.privprop_blocks
         self.privprop_blocks = []
@@ -378,7 +384,7 @@ class ActionTransformer:
             block=Block(
                 slot=action.reference_slot,
                 parent_slot=([self.last_consens_block] + self.private_branch)[-1],
-                votes=0.0,
+                votes=VoteInterval(0.0, 0.0),
                 on_time=action.reference_slot == self.slot.num and self.slot.phase == 0,
             )
         )]
@@ -398,7 +404,7 @@ class ActionTransformer:
                 block=Block(
                     slot=slot,
                     parent_slot=prev_slot,
-                    votes=0.0,
+                    votes=VoteInterval(0.0, 0.0),
                     on_time=slot == self.slot.num and self.slot.phase == 0,
                 )
             ))
@@ -466,7 +472,7 @@ class ActionTransformer:
             block=Block(
                 slot=self.slot.num,
                 parent_slot=fork_parent,
-                votes=0.0,
+                votes=VoteInterval(0.0, 0.0),
                 on_time=True,
             )
         )]
@@ -486,11 +492,11 @@ class ActionTransformer:
         branch = [self.last_consens_block] + branch
         
         index_of_blocks = 0
-        index = branch[0] - self.slot_0
+        
         assert all(vote == 0.0 for vote in self.remaining_votes[:max(0, branch[0] - self.slot_0)])
 
         result: list[Action] = []
-        for index in range(max(0, branch[0] - self.slot_0), len(self.remaining_votes) - 1):
+        for index in range(max(0, branch[0] - self.slot_0), min(self.slot.num + self.slot.phase - self.slot_0, len(self.remaining_votes))):
             while index_of_blocks < len(branch) - 1 and branch[index_of_blocks + 1] <= index + self.slot_0:
                 index_of_blocks += 1
             if self.remaining_votes[index] > 0:
@@ -499,6 +505,7 @@ class ActionTransformer:
                     to_slot=branch[index_of_blocks],
                     amount=self.remaining_votes[index],
                 ))
+                self.remaining_votes[index] = 0.0
         self.last_consens_block = self.head
         self.public_branch = []
         self.withheld_blocks = []

@@ -1,6 +1,6 @@
 from frozendict import frozendict
 import pytest
-from tree.utils import Slot
+from tree.utils import Slot, VoteInterval
 from validation.engine import Block, Engine, ProposeBlock, Vote
 
 
@@ -52,7 +52,7 @@ def test_simple_ex_ante(base_slot: int, alpha: float, success: bool):
         proposed=[
             ProposeBlock(
                 block=Block(
-                    slot=base_slot + 1, parent_slot=base_slot, votes=0.0, on_time=False
+                    slot=base_slot + 1, parent_slot=base_slot, votes=VoteInterval(0.0, 0.0), on_time=False
                 ),
             )
         ],
@@ -77,7 +77,7 @@ def test_simple_ex_ante(base_slot: int, alpha: float, success: bool):
                 block=Block(
                     slot=base_slot + 3,
                     parent_slot=base_slot + 1,
-                    votes=0.0,
+                    votes=VoteInterval(0.0, 0.0),
                     on_time=True,
                 ),
             )

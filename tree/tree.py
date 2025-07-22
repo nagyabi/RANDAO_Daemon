@@ -180,33 +180,31 @@ def base_tree(
                 )
                 for sl, stat in enumerate(printer[:st], start=slot)
             ]
-            if action_before:
-                pass
             action_after = [
                 (
                     ActionSlot(
                         action=ActionType.PRIV_PROPOSE,
                         slot=Slot(sl, phase=0),
                     )
-                    if stat == "C"
+                    if stat == "N"
                     else ActionSlot(
                         action=ActionType.WITHHOLD,
                         slot=Slot(sl, phase=0),
                     )
                 )
-                for sl, stat in enumerate(printer[st:], start=start)
+                for sl, stat in enumerate(printer[st:], start=slot + st)
             ] + [
                 ActionSlot(
                     action=ActionType.RELEASE_PRIVPROP,
-                    slot=Slot(h - 1, phase=0),
+                    slot=Slot(slot + h - 1, phase=0),
                 )
             ]
             fork_entries = [
                 ForkingEntry(
                     withheld_blocks=[
                         sl
-                        for sl, st in enumerate(printer[st:], start=start)
-                        if st == "N"
+                        for sl, st in enumerate(printer[st:], start=slot + st)
+                        if st == "C"
                     ],
                     fork_printer=printer[st:],
                     destination=dest,
@@ -404,8 +402,6 @@ def base_tree(
         assert "N" in decision.pub_printer
         
         shift_slot = len(decision.pre_printer)
-        if shift_slot == 1 and attack_string == "AAHA.H":
-            pass
 
         from_fork = BaseNode(
             slot=Slot(slot + shift_slot, phase=0),
@@ -433,6 +429,7 @@ def base_tree(
                 actions=decision.actions,
                 fork_printer="",
                 regret_printer="",
+                withheld_blocks=(),
             )
         ]
 
@@ -491,9 +488,6 @@ def base_tree(
                 )
 
                 for todo in curr_todos:
-                    if before == "AHHA":
-                        pass
-
                     hr = honest_region(
                         attack_string=attack_string[shift_slot:],
                         alphas=alphas[shift_slot:],
@@ -569,7 +563,7 @@ def base_tree(
                                     ),
                                     reference_slot=sl,
                                 )
-                                for sl in possibility.withheld_blocks
+                                for sl in possibility.withheld_blocks + list(todo.withheld_blocks)
                             ]
                             + [
                                 ActionSlot(
@@ -589,7 +583,7 @@ def base_tree(
                             + ([
                                 ActionSlot(
                                     action=ActionType.FLUSH,
-                                    slot=Slot(current_slot + 1, phase=0),
+                                    slot=Slot(current_slot, phase=1),
                                 ),
                                 ActionSlot(
                                     action=(ActionType.FORK_STRONG),
@@ -605,11 +599,11 @@ def base_tree(
                             ] if possibility.is_strong else [
                                 ActionSlot(
                                     action=ActionType.FLUSH,
-                                    slot=Slot(current_slot + 1, phase=1),
+                                    slot=Slot(current_slot, phase=1),
                                 ),
                                 ActionSlot(
                                     action=ActionType.VOTE_NORMALLY,
-                                    slot=Slot(current_slot + 1, phase=1),
+                                    slot=Slot(current_slot, phase=1),
                                 ),
                             ])
                             
@@ -641,6 +635,7 @@ def base_tree(
                             actions=todo.actions,
                             fork_printer=todo.fork_printer,
                             regret_printer=todo.regret_printer,
+                            withheld_blocks=todo.withheld_blocks,
                             node=hr.clean_out,
                         )
                     )
