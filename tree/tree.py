@@ -180,6 +180,8 @@ def base_tree(
                 )
                 for sl, stat in enumerate(printer[:st], start=slot)
             ]
+            if action_before:
+                pass
             action_after = [
                 (
                     ActionSlot(
@@ -206,7 +208,7 @@ def base_tree(
                         for sl, st in enumerate(printer[st:], start=start)
                         if st == "N"
                     ],
-                    fork_printer=printer,
+                    fork_printer=printer[st:],
                     destination=dest,
                     is_strong=strong,
                 )
@@ -305,7 +307,7 @@ def base_tree(
                                     for sl, st in enumerate(inner_plan, start=start)
                                     if st == "C"
                                 ],
-                                fork_printer=plan[: start - slot] + inner_plan,
+                                fork_printer=inner_plan, # plan[: start - slot] + 
                                 destination=dest,
                                 is_strong=strong,
                             )
@@ -400,8 +402,10 @@ def base_tree(
 
     for decision in decisions:
         assert "N" in decision.pub_printer
-
+        
         shift_slot = len(decision.pre_printer)
+        if shift_slot == 1 and attack_string == "AAHA.H":
+            pass
 
         from_fork = BaseNode(
             slot=Slot(slot + shift_slot, phase=0),
@@ -525,7 +529,7 @@ def base_tree(
                             actions=[
                                 ActionSlot(
                                     action=ActionType.FLUSH,
-                                    slot=Slot(adv_start, phase=0),
+                                    slot=Slot(adv_start - 1, phase=1),
                                 ),
                                 ActionSlot(
                                     action=ActionType.VOTE_NORMALLY,
@@ -579,27 +583,36 @@ def base_tree(
                                         phase=1,
                                     ),
                                     reference_slot=possibility.withheld_blocks[0],
-                                )
+                                ),
+                                
                             ]
                             + ([
+                                ActionSlot(
+                                    action=ActionType.FLUSH,
+                                    slot=Slot(current_slot + 1, phase=0),
+                                ),
                                 ActionSlot(
                                     action=(ActionType.FORK_STRONG),
                                     slot=Slot(
                                         current_slot + 1,
                                         phase=0,
                                     ),
-                                )
-                            ] if possibility.is_strong else [])
-                            + [
-                                ActionSlot(
-                                    action=ActionType.FLUSH,
-                                    slot=Slot(current_slot + 1, phase=0),
                                 ),
                                 ActionSlot(
                                     action=ActionType.VOTE_NORMALLY,
                                     slot=Slot(current_slot + 1, phase=0),
                                 ),
-                            ]
+                            ] if possibility.is_strong else [
+                                ActionSlot(
+                                    action=ActionType.FLUSH,
+                                    slot=Slot(current_slot + 1, phase=1),
+                                ),
+                                ActionSlot(
+                                    action=ActionType.VOTE_NORMALLY,
+                                    slot=Slot(current_slot + 1, phase=1),
+                                ),
+                            ])
+                            
                         )
                         after_printer = (
                             "N" * (possibility.destination - adv_start - 1) + "C"
