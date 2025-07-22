@@ -359,13 +359,14 @@ def honest_region(
                     strong = strong.advance()
                 switch = strong.switch_strong()
                 if switch:
+                    assert switch.current_index == ind # TODO: DELETE
                     possible = True
                     final.links.append(
                         BaseLink(
                             actions=[
                                 ActionSlot(
                                     action=ActionType.VOTE_STRONG,
-                                    slot=Slot(slot + switch.current_index, phase=0),
+                                    slot=Slot(slot + ind - 1, phase=1),
                                     reference_slot=slot
                                     + (
                                         index_of_priv
@@ -374,12 +375,16 @@ def honest_region(
                                     ),
                                 ),
                                 ActionSlot(
+                                    action=ActionType.FORK_STRONG,
+                                    slot=Slot(slot + ind, phase=0),
+                                ),
+                                ActionSlot(
                                     action=ActionType.FLUSH,
-                                    slot=Slot(slot + switch.current_index, phase=0),
+                                    slot=Slot(slot + ind, phase=0),
                                 ),
                                 ActionSlot(
                                     action=ActionType.VOTE_NORMALLY,
-                                    slot=Slot(slot + switch.current_index, phase=0),
+                                    slot=Slot(slot + ind, phase=0),
                                 ),
                             ],
                             printer=switch.printer,

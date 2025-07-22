@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from enum import Enum
 from typing import Literal, Sequence
+from functools import total_ordering
 
 
 class ActionType(Enum):
@@ -12,16 +13,23 @@ class ActionType(Enum):
     RELEASE_WITHHELD = "RELEASE_WITHHELD"
     RELEASE_ALL_WITHHELD = "RELEASE_ALL_WITHHELD"
     VOTE_STRONG = "VOTE_STRONG"
+    FORK_STRONG = "FORK_STRONG"
     VOTE_WEAK = "VOTE_WEAK"
     FLUSH = "FLUSH"
     VOTE_NORMALLY = "VOTE_NORMALLY"
     KEEP_VOTES = "KEEP_VOTES"
 
-
+@total_ordering
 @dataclass(frozen=True)
 class Slot:
     num: int
     phase: int
+    
+    def __le__(self, other: "Slot") -> bool:
+        if self.num == other.num:
+            return self.phase <= other.phase
+        return self.num < other.num
+        
 
 
 @dataclass
@@ -98,6 +106,7 @@ class ForkingEntry:
 @dataclass
 class LinkEntry:
     index_of_pub: int
+    pre_actions: list[ActionSlot]
     actions: list[ActionSlot]
     pre_printer: str
     pub_printer: str

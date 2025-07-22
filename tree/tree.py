@@ -174,16 +174,9 @@ def base_tree(
                 st = ind
 
             action_before = [
-                (
-                    ActionSlot(
-                        action=ActionType.PROPOSE,
-                        slot=Slot(sl, phase=0),
-                    )
-                    if stat == "C"
-                    else ActionSlot(
-                        action=ActionType.MISS,
-                        slot=Slot(sl, phase=0),
-                    )
+                ActionSlot(
+                    action=ActionType.PROPOSE if stat == "C" else ActionType.MISS,
+                    slot=Slot(sl, phase=0),
                 )
                 for sl, stat in enumerate(printer[:st], start=slot)
             ]
@@ -226,7 +219,8 @@ def base_tree(
             assert printer[pub_index] == "N"
             conf_decision = LinkEntry(
                 index_of_pub=pub_index,
-                actions=action_before + action_after,
+                pre_actions=action_before,
+                actions=action_after,
                 pre_printer=printer[:st],
                 pub_printer="".join(["C" if i == "N" else "N" for i in printer[st:]]),
                 is_confident=True,
@@ -317,15 +311,16 @@ def base_tree(
                             )
                         )
 
-            actions = action_before + action_after
+            
             assert h is not None
-            from_h = len(plan) - 1 - plan[::-1].index("N")  # if "N" in plan else 0
+            # from_h = len(plan) - 1 - plan[::-1].index("N")  # if "N" in plan else 0
             decisions.append(
                 LinkEntry(
                     index_of_pub=h,
-                    actions=actions,
-                    pre_printer=plan[:from_h],
-                    pub_printer=plan[from_h:],
+                    pre_actions=action_before,
+                    actions=action_after,
+                    pre_printer=plan[:start - slot],
+                    pub_printer=plan[start - slot:],
                     is_confident=False,
                     forking_possibilities=possibilities,
                 )
@@ -416,13 +411,7 @@ def base_tree(
         )
         starting_node.links.append(
             BaseLink(
-                actions=[
-                    ActionSlot(
-                        action=ActionType.PROPOSE if st == "C" else ActionType.MISS,
-                        slot=Slot(sl, phase=0),
-                    )
-                    for sl, st in enumerate(decision.pre_printer, start=slot)
-                ]
+                actions=decision.pre_actions
                 + [
                     ActionSlot(
                         action=ActionType.KEEP_VOTES,
@@ -530,7 +519,7 @@ def base_tree(
                     )
                     # act_latest = hr.clean_out
 
-                    # regret # TODO
+                    # regret
                     hr.clean_out.links.append(
                         BaseLink(
                             actions=[
@@ -555,6 +544,7 @@ def base_tree(
                     )
 
                     for possibility in adv_start_to_cluster[adv_start]:
+                        current_slot = possibility.destination - 1- int(possibility.is_strong)
                         actions = (
                             [
                                 ActionSlot(
@@ -570,9 +560,7 @@ def base_tree(
                                 ActionSlot(
                                     action=ActionType.RELEASE_WITHHELD,
                                     slot=Slot(
-                                        possibility.destination
-                                        - 1
-                                        - int(possibility.is_strong),
+                                        current_slot,
                                         phase=1,
                                     ),
                                     reference_slot=sl,
@@ -587,13 +575,30 @@ def base_tree(
                                         else ActionType.VOTE_WEAK
                                     ),
                                     slot=Slot(
-                                        possibility.destination
-                                        - 1
-                                        - int(possibility.is_strong),
+                                        current_slot,
                                         phase=1,
                                     ),
                                     reference_slot=possibility.withheld_blocks[0],
                                 )
+                            ]
+                            + ([
+                                ActionSlot(
+                                    action=(ActionType.FORK_STRONG),
+                                    slot=Slot(
+                                        current_slot + 1,
+                                        phase=0,
+                                    ),
+                                )
+                            ] if possibility.is_strong else [])
+                            + [
+                                ActionSlot(
+                                    action=ActionType.FLUSH,
+                                    slot=Slot(current_slot + 1, phase=0),
+                                ),
+                                ActionSlot(
+                                    action=ActionType.VOTE_NORMALLY,
+                                    slot=Slot(current_slot + 1, phase=0),
+                                ),
                             ]
                         )
                         after_printer = (
