@@ -305,13 +305,12 @@ def base_tree(
                                     for sl, st in enumerate(inner_plan, start=start)
                                     if st == "C"
                                 ],
-                                fork_printer=inner_plan, # plan[: start - slot] + 
+                                fork_printer=inner_plan,  # plan[: start - slot] +
                                 destination=dest,
                                 is_strong=strong,
                             )
                         )
 
-            
             assert h is not None
             # from_h = len(plan) - 1 - plan[::-1].index("N")  # if "N" in plan else 0
             decisions.append(
@@ -319,8 +318,8 @@ def base_tree(
                     index_of_pub=h,
                     pre_actions=action_before,
                     actions=action_after,
-                    pre_printer=plan[:start - slot],
-                    pub_printer=plan[start - slot:],
+                    pre_printer=plan[: start - slot],
+                    pub_printer=plan[start - slot :],
                     is_confident=False,
                     forking_possibilities=possibilities,
                 )
@@ -400,7 +399,7 @@ def base_tree(
 
     for decision in decisions:
         assert "N" in decision.pub_printer
-        
+
         shift_slot = len(decision.pre_printer)
 
         from_fork = BaseNode(
@@ -542,7 +541,9 @@ def base_tree(
                     )
 
                     for possibility in adv_start_to_cluster[adv_start]:
-                        current_slot = possibility.destination - 1- int(possibility.is_strong)
+                        current_slot = (
+                            possibility.destination - 1 - int(possibility.is_strong)
+                        )
                         actions = (
                             [
                                 ActionSlot(
@@ -563,7 +564,8 @@ def base_tree(
                                     ),
                                     reference_slot=sl,
                                 )
-                                for sl in possibility.withheld_blocks + list(todo.withheld_blocks)
+                                for sl in possibility.withheld_blocks
+                                + list(todo.withheld_blocks)
                             ]
                             + [
                                 ActionSlot(
@@ -578,35 +580,37 @@ def base_tree(
                                     ),
                                     reference_slot=possibility.withheld_blocks[0],
                                 ),
-                                
                             ]
-                            + ([
-                                ActionSlot(
-                                    action=ActionType.FLUSH,
-                                    slot=Slot(current_slot, phase=1),
-                                ),
-                                ActionSlot(
-                                    action=(ActionType.FORK_STRONG),
-                                    slot=Slot(
-                                        current_slot + 1,
-                                        phase=0,
+                            + (
+                                [
+                                    ActionSlot(
+                                        action=ActionType.FLUSH,
+                                        slot=Slot(current_slot, phase=1),
                                     ),
-                                ),
-                                ActionSlot(
-                                    action=ActionType.VOTE_NORMALLY,
-                                    slot=Slot(current_slot + 1, phase=0),
-                                ),
-                            ] if possibility.is_strong else [
-                                ActionSlot(
-                                    action=ActionType.FLUSH,
-                                    slot=Slot(current_slot, phase=1),
-                                ),
-                                ActionSlot(
-                                    action=ActionType.VOTE_NORMALLY,
-                                    slot=Slot(current_slot, phase=1),
-                                ),
-                            ])
-                            
+                                    ActionSlot(
+                                        action=(ActionType.FORK_STRONG),
+                                        slot=Slot(
+                                            current_slot + 1,
+                                            phase=0,
+                                        ),
+                                    ),
+                                    ActionSlot(
+                                        action=ActionType.VOTE_NORMALLY,
+                                        slot=Slot(current_slot + 1, phase=0),
+                                    ),
+                                ]
+                                if possibility.is_strong
+                                else [
+                                    ActionSlot(
+                                        action=ActionType.FLUSH,
+                                        slot=Slot(current_slot, phase=1),
+                                    ),
+                                    ActionSlot(
+                                        action=ActionType.VOTE_NORMALLY,
+                                        slot=Slot(current_slot, phase=1),
+                                    ),
+                                ]
+                            )
                         )
                         after_printer = (
                             "N" * (possibility.destination - adv_start - 1) + "C"
@@ -662,7 +666,9 @@ def generate_tree(
 if __name__ == "__main__":
     # n = 10
     attack_string = "AAHA.A"
-    trees = generate_tree(attack_string, alphas=[0.4981] * len(attack_string.split(".")[0]))
+    trees = generate_tree(
+        attack_string, alphas=[0.4981] * len(attack_string.split(".")[0])
+    )
     trees[min(trees)].print()
     # print({k: bool(v) for k, v in trees.items()})
     # tr = base_tree("A" * n + "HA.", alphas=[0.34] * (n + 2), previous={**{i: True for i in range(30-n, 30)}, **{30: False, 31: True}})

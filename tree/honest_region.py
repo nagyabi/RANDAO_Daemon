@@ -39,7 +39,7 @@ class VoteChecker:
             pub_votes = (
                 current_index
                 - index_of_pub_start
-                - sum(votes_from_withhold[index_of_pub_start : current_index])
+                - sum(votes_from_withhold[index_of_pub_start:current_index])
             )
             self.pub_votes = VoteInterval(pub_votes, pub_votes)
             self.priv_votes = VoteInterval(0.0, 0.0)
@@ -51,16 +51,15 @@ class VoteChecker:
         head_is_pub = self.pub_votes >= self.priv_votes
         assert head_is_pub is not None
         self.head_is_pub = head_is_pub
-        
 
     def advance(self) -> "VoteChecker":
         pub_votes, priv_votes = self.pub_votes, self.priv_votes
-        
+
         if self.head_is_pub:
             pub_votes += 1 - self.votes_static[self.current_index]
         else:
             priv_votes += 1 - self.votes_static[self.current_index]
-        
+
         return VoteChecker(
             votes_from_withhold=self.votes_static,
             index_of_priv=self.index_of_priv,
@@ -83,23 +82,29 @@ class VoteChecker:
         new_remaining_votes = list(self.remaining_votes)
         old_evil = evil
         evil += 1 - self.votes_static[self.current_index]
-        evil = cast(VoteInterval, evil) # Pylance failure
+        evil = cast(VoteInterval, evil)  # Pylance failure
         tried = advantage > 0.0
-        
-        while not (good + advantage >= evil + EPSILON / 2) and ind <= self.current_index:
-            if not tried and ind < self.current_index and not (good + new_remaining_votes[ind] <= old_evil + PROPOSER_BOOST):
+
+        while (
+            not (good + advantage >= evil + EPSILON / 2) and ind <= self.current_index
+        ):
+            if (
+                not tried
+                and ind < self.current_index
+                and not (good + new_remaining_votes[ind] <= old_evil + PROPOSER_BOOST)
+            ):
                 tried = True
-               
+
                 prev_diff = old_evil.low + PROPOSER_BOOST - good.up
                 assert prev_diff >= 0
                 assert new_remaining_votes[ind] >= prev_diff
-                
+
                 diff = max(prev_diff - EPSILON, 0.0)
                 necessary = evil.up + EPSILON - good.low - advantage
                 assert necessary > 0.0
                 if necessary <= diff + new_remaining_votes[self.current_index]:
-                    amount =  min(diff, necessary)
-                    
+                    amount = min(diff, necessary)
+
                     new_remaining_votes[ind] -= amount
                     if necessary - diff > 0:
                         new_remaining_votes[self.current_index] -= necessary - diff
@@ -117,9 +122,8 @@ class VoteChecker:
                 ind += 1
         if ind > self.current_index:
             return None
-        
+
         good += 1 - self.votes_static[self.current_index]
-        
 
         if self.head_is_pub:
             pub_votes, priv_votes = evil, good
@@ -352,7 +356,6 @@ def honest_region(
                             reference_slot=slot
                             + (index_of_priv if checker.head_is_pub else index_of_pub),
                         ),
-                        
                         ActionSlot(
                             action=ActionType.FLUSH,
                             slot=Slot(slot + last_h, phase=1),
@@ -380,7 +383,7 @@ def honest_region(
                     strong = strong.advance()
                 switch = strong.switch_strong()
                 if switch:
-                    assert switch.current_index == ind # TODO: DELETE
+                    assert switch.current_index == ind  # TODO: DELETE
                     possible = True
                     final.links.append(
                         BaseLink(

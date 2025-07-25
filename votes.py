@@ -7,6 +7,7 @@ from tqdm import tqdm
 
 from utils import CACHE_FOLDER
 
+
 def votes(num_of_all: int, num_of_adv: int) -> list[float]:
     """
     Returns numpy array lenght of 32 with alphas
@@ -15,7 +16,10 @@ def votes(num_of_all: int, num_of_adv: int) -> list[float]:
     array[:num_of_adv] = 1
     array = np.random.permutation(array)
     limits = [(i * num_of_all) // 32 for i in range(32)] + [num_of_all]
-    return [float(np.sum(array[i:j]) / (j - i)) for i, j in zip(limits[:-1], limits[1:])]
+    return [
+        float(np.sum(array[i:j]) / (j - i)) for i, j in zip(limits[:-1], limits[1:])
+    ]
+
 
 class VoteSimulator:
     def __init__(self, num_of_all: int, num_of_adv: int):
@@ -28,25 +32,23 @@ class VoteSimulator:
         if os.path.exists(self.cache_file):
             with open(self.cache_file, "rb") as f:
                 self.data = pickle.load(f)
-    
+
     def grind(self, up_to: int) -> None:
         orig = len(self.data)
         if orig >= up_to:
             return None
-        
-        
+
         for _ in tqdm(range(up_to - orig), desc="Votes"):
             self.data.append(votes(self.num_of_all, self.num_of_adv))
         with open(self.cache_file, "wb") as f:
             pickle.dump(self.data, f)
-    
+
     def __call__(self) -> list[float]:
         arr = random.choice(self.data)
         random.shuffle(arr)
         return arr
 
-        
-    
+
 if __name__ == "__main__":
     N = 1_000_000
     alpha = 0.2

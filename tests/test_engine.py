@@ -52,7 +52,10 @@ def test_simple_ex_ante(base_slot: int, alpha: float, success: bool):
         proposed=[
             ProposeBlock(
                 block=Block(
-                    slot=base_slot + 1, parent_slot=base_slot, votes=VoteInterval(0.0, 0.0), on_time=False
+                    slot=base_slot + 1,
+                    parent_slot=base_slot,
+                    votes=VoteInterval(0.0, 0.0),
+                    on_time=False,
                 ),
             )
         ],
