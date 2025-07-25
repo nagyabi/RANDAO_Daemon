@@ -132,13 +132,10 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
 
             while engine.slot <= max_slot:
                 try:
-                    curr_actions = transformer.progress()
+                    proposed, votes = transformer.progress()
                 except Exception as e:
                     raise e
-                proposed = [
-                    act for act in curr_actions if isinstance(act, ProposeBlock)
-                ]
-                votes = [act for act in curr_actions if isinstance(act, Vote)]
+
                 try:
                     engine = engine.progress(proposed=proposed, votes=votes)
                 except Exception as e:

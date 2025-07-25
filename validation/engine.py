@@ -231,8 +231,8 @@ class ActionTransformer:
         except Exception as e:
             raise e
 
-    def progress(self) -> list[Action]:
-        result: list[Action] = []
+    def progress(self) -> tuple[list[ProposeBlock], list[Vote]]:
+        res_actions: list[Action] = []
 
         # new_pub_votes = 0.0
         # self.new_priv_votes = 0.0
@@ -250,7 +250,7 @@ class ActionTransformer:
             self.head = self.slot.num
 
         if self.normal and self.slot.phase == 1:
-            result.append(
+            res_actions.append(
                 Vote(
                     from_slot=self.slot.num,
                     to_slot=self.head,
@@ -268,7 +268,9 @@ class ActionTransformer:
 
             match self.todo_actions[self.action_index].action:
                 case ActionType.PROPOSE:
-                    result.extend(self.propose(self.todo_actions[self.action_index]))
+                    res_actions.extend(
+                        self.propose(self.todo_actions[self.action_index])
+                    )
                 case ActionType.MISS:
                     pass
                 case ActionType.WITHHOLD:
@@ -276,29 +278,29 @@ class ActionTransformer:
                 case ActionType.PRIV_PROPOSE:
                     self.priv_propose()
                 case ActionType.RELEASE_PRIVPROP:
-                    result.extend(self.release_privprop())
+                    res_actions.extend(self.release_privprop())
                 case ActionType.RELEASE_WITHHELD:
-                    result.extend(
+                    res_actions.extend(
                         self.release_withheld(self.todo_actions[self.action_index])
                     )
                 case ActionType.RELEASE_ALL_WITHHELD:
-                    result.extend(self.release_all_withheld())
+                    res_actions.extend(self.release_all_withheld())
                 case ActionType.VOTE_STRONG:
-                    result.extend(
+                    res_actions.extend(
                         self.__vote(
                             self.todo_actions[self.action_index], is_strong=True
                         )
                     )
                 case ActionType.FORK_STRONG:
-                    result.extend(self.fork_strong())
+                    res_actions.extend(self.fork_strong())
                 case ActionType.VOTE_WEAK:
-                    result.extend(
+                    res_actions.extend(
                         self.__vote(
                             self.todo_actions[self.action_index], is_strong=False
                         )
                     )
                 case ActionType.FLUSH:
-                    result.extend(self.flush())
+                    res_actions.extend(self.flush())
                 case ActionType.VOTE_NORMALLY:
                     self.normal = True
                 case ActionType.KEEP_VOTES:
@@ -327,7 +329,15 @@ class ActionTransformer:
             self.slot.num + self.slot.phase, phase=(self.slot.phase + 1) % 2
         )
 
-        return result
+        # Summarize votes
+        blocks = [act for act in res_actions if isinstance(act, ProposeBlock)]
+        blocks = sorted(blocks, key=lambda x: x.block.slot)
+        raw_votes = [act for act in res_actions if isinstance(act, Vote)]
+        vote_summary: dict[tuple[int, int], float] = defaultdict(float)
+        for vote in raw_votes:
+            vote_summary[(vote.from_slot, vote.to_slot)] += vote.amount
+        votes = [Vote(fr, to, amount) for (fr, to), amount in vote_summary.items()]
+        return (blocks, votes)
 
     def propose(self, action: ActionSlot) -> list[Action]:
         assert self.slot.phase == 0
