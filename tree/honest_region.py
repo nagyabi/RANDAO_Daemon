@@ -1,3 +1,4 @@
+from typing import cast
 from tree.utils import (
     ActionSlot,
     ActionType,
@@ -7,6 +8,7 @@ from tree.utils import (
     LinkState,
     NodeState,
     Slot,
+    VoteInterval,
 )
 from utils import EPSILON, PROPOSER_BOOST
 
@@ -21,10 +23,9 @@ class VoteChecker:
         index_of_pub_start: int | None = None,
         printer: str = "",
         clean: bool = True,
-        pub_votes: float | None = None,
-        priv_votes: float | None = None,
+        pub_votes: VoteInterval | None = None,
+        priv_votes: VoteInterval | None = None,
         remaining_votes: list[float] | None = None,
-        stuck: bool = False,
     ):
         self.votes_static = votes_from_withhold
         self.index_of_priv = index_of_priv
@@ -32,35 +33,34 @@ class VoteChecker:
         self.current_index = current_index
         self.printer = printer
         self.clean = clean
-        self.stuck = stuck
         if remaining_votes is None:
             assert index_of_pub_start is not None
             self.remaining_votes = list(votes_from_withhold)
-            self.pub_votes = (
+            pub_votes = (
                 current_index
-                + 1
                 - index_of_pub_start
-                - sum(votes_from_withhold[index_of_pub_start : current_index + 1])
+                - sum(votes_from_withhold[index_of_pub_start : current_index])
             )
-            self.priv_votes = 0.0
+            self.pub_votes = VoteInterval(pub_votes, pub_votes)
+            self.priv_votes = VoteInterval(0.0, 0.0)
         else:
             assert pub_votes is not None and priv_votes is not None
             self.pub_votes = pub_votes
             self.priv_votes = priv_votes
             self.remaining_votes = remaining_votes
-        self.head_is_pub = self.pub_votes >= self.priv_votes
+        head_is_pub = self.pub_votes >= self.priv_votes
+        assert head_is_pub is not None
+        self.head_is_pub = head_is_pub
+        
 
     def advance(self) -> "VoteChecker":
-        assert not self.stuck
-        new_stuck = False
         pub_votes, priv_votes = self.pub_votes, self.priv_votes
-        if self.current_index + 1 < len(self.votes_static):
-            if self.head_is_pub:
-                pub_votes += 1 - self.votes_static[self.current_index + 1]
-            else:
-                priv_votes += 1 - self.votes_static[self.current_index + 1]
+        
+        if self.head_is_pub:
+            pub_votes += 1 - self.votes_static[self.current_index]
         else:
-            new_stuck = True
+            priv_votes += 1 - self.votes_static[self.current_index]
+        
         return VoteChecker(
             votes_from_withhold=self.votes_static,
             index_of_priv=self.index_of_priv,
@@ -71,12 +71,9 @@ class VoteChecker:
             pub_votes=pub_votes,
             priv_votes=priv_votes,
             remaining_votes=self.remaining_votes,
-            stuck=new_stuck,
         )
 
     def __switch(self, advantage: float) -> "VoteChecker | None":
-        assert not self.stuck
-        new_stuck = False
         if self.head_is_pub:
             evil, good = self.pub_votes, self.priv_votes
             ind = self.index_of_priv
@@ -84,9 +81,34 @@ class VoteChecker:
             evil, good = self.priv_votes, self.pub_votes
             ind = self.index_of_pub
         new_remaining_votes = list(self.remaining_votes)
-        while good + advantage < evil + EPSILON / 2 and ind <= self.current_index:
+        old_evil = evil
+        evil += 1 - self.votes_static[self.current_index]
+        evil = cast(VoteInterval, evil) # Pylance failure
+        tried = advantage > 0.0
+        
+        while not (good + advantage >= evil + EPSILON / 2) and ind <= self.current_index:
+            if not tried and ind < self.current_index and not (good + new_remaining_votes[ind] <= old_evil + PROPOSER_BOOST):
+                tried = True
+               
+                prev_diff = old_evil.low + PROPOSER_BOOST - good.up
+                assert prev_diff >= 0
+                assert new_remaining_votes[ind] >= prev_diff
+                
+                diff = max(prev_diff - EPSILON, 0.0)
+                necessary = evil.up + EPSILON - good.low - advantage
+                assert necessary > 0.0
+                if necessary <= diff + new_remaining_votes[self.current_index]:
+                    amount =  min(diff, necessary)
+                    
+                    new_remaining_votes[ind] -= amount
+                    if necessary - diff > 0:
+                        new_remaining_votes[self.current_index] -= necessary - diff
+                    good += necessary
+                    continue
+                else:
+                    return None
             if good + advantage + new_remaining_votes[ind] >= evil + EPSILON:
-                diff = evil + EPSILON - good - advantage
+                diff = evil.up + EPSILON - good.low - advantage
                 good += diff
                 new_remaining_votes[ind] -= diff
             else:
@@ -95,10 +117,9 @@ class VoteChecker:
                 ind += 1
         if ind > self.current_index:
             return None
-        if self.current_index + 1 < len(self.remaining_votes):
-            good += 1 - self.remaining_votes[self.current_index + 1]
-        else:
-            new_stuck = True
+        
+        good += 1 - self.votes_static[self.current_index]
+        
 
         if self.head_is_pub:
             pub_votes, priv_votes = evil, good
@@ -119,7 +140,6 @@ class VoteChecker:
             pub_votes=pub_votes,
             priv_votes=priv_votes,
             remaining_votes=new_remaining_votes,
-            stuck=new_stuck,
         )
         assert result.head_is_pub == (not self.head_is_pub)
         return result
@@ -377,7 +397,7 @@ def honest_region(
                                 ),
                                 ActionSlot(
                                     action=ActionType.FLUSH,
-                                    slot=Slot(slot + ind - 1, phase=0),
+                                    slot=Slot(slot + ind - 1, phase=1),
                                 ),
                                 ActionSlot(
                                     action=ActionType.FORK_STRONG,

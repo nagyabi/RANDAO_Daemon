@@ -44,7 +44,6 @@ class Engine:
 
     blocks: frozendict[int, Block]
     remaining_votes: frozendict[int, float]
-    stuck: bool  # TODO: REMOVE
 
     def head(self) -> int:
         slot_to_acc_votes: dict[int, VoteInterval] = {}
@@ -73,10 +72,8 @@ class Engine:
         return head
 
     def progress(self, proposed: list[ProposeBlock], votes: list[Vote]) -> "Engine":
-        assert not self.stuck
         new_blocks = dict(self.blocks)
         new_remaining_votes = dict(self.remaining_votes)
-        new_stuck = False
         
         if self.slot.phase == 0:
             if self.slot_to_owner[self.slot.num] == "H":
@@ -130,7 +127,6 @@ class Engine:
                 slot_to_owner=self.slot_to_owner,
                 blocks=frozendict(new_blocks),
                 remaining_votes=frozendict(new_remaining_votes),
-                stuck=False,
             )
             adv_head = advance.head()
             head = self.head()
@@ -138,42 +134,41 @@ class Engine:
             #    adv_head == head
             #)  # whether getting the new votes or not, it should not influence current voting
 
-            if self.slot.num in self.remaining_votes:
-                if head != self.base_head_slot:
+        
+            if head != self.base_head_slot:
 
-                    if head == adv_head:
-                        new_blocks[head] = Block(
-                            slot=new_blocks[head].slot,
-                            parent_slot=new_blocks[head].parent_slot,
-                            votes=new_blocks[head].votes
-                            + 1
-                            - self.slot_to_alphas[self.slot.num],
+                if head == adv_head:
+                    new_blocks[head] = Block(
+                        slot=new_blocks[head].slot,
+                        parent_slot=new_blocks[head].parent_slot,
+                        votes=new_blocks[head].votes
+                        + 1
+                        - self.slot_to_alphas[self.slot.num],
+                        on_time=new_blocks[head].on_time,
+                    )
+                else:
+                    for h in [head, adv_head]:
+                        new_blocks[h] = Block(
+                            slot=new_blocks[h].slot,
+                            parent_slot=new_blocks[h].parent_slot,
+                            votes=new_blocks[h].votes
+                            + VoteInterval(0.0, 1 - self.slot_to_alphas[self.slot.num]),
                             on_time=new_blocks[head].on_time,
                         )
-                    else:
-                        for h in [head, adv_head]:
-                            new_blocks[h] = Block(
-                                slot=new_blocks[h].slot,
-                                parent_slot=new_blocks[h].parent_slot,
-                                votes=new_blocks[h].votes
-                                + VoteInterval(0.0, 1 - self.slot_to_alphas[self.slot.num]),
-                                on_time=new_blocks[head].on_time,
-                            )
-                for vote in votes:
-                    if vote.from_slot == self.slot.num:
-                        assert new_remaining_votes[vote.from_slot] >= vote.amount
-                        
-                        assert vote.from_slot >= vote.to_slot
-                        new_remaining_votes[vote.from_slot] -= vote.amount
-                        if vote.to_slot != self.base_head_slot:
-                            new_blocks[vote.to_slot] = Block(
-                                slot=new_blocks[vote.to_slot].slot,
-                                parent_slot=new_blocks[vote.to_slot].parent_slot,
-                                votes=new_blocks[vote.to_slot].votes + vote.amount,
-                                on_time=new_blocks[vote.to_slot].on_time,
-                            )
-            else:
-                new_stuck = True
+            for vote in votes:
+                if vote.from_slot == self.slot.num:
+                    assert new_remaining_votes[vote.from_slot] >= vote.amount
+                    
+                    assert vote.from_slot >= vote.to_slot
+                    new_remaining_votes[vote.from_slot] -= vote.amount
+                    if vote.to_slot != self.base_head_slot:
+                        new_blocks[vote.to_slot] = Block(
+                            slot=new_blocks[vote.to_slot].slot,
+                            parent_slot=new_blocks[vote.to_slot].parent_slot,
+                            votes=new_blocks[vote.to_slot].votes + vote.amount,
+                            on_time=new_blocks[vote.to_slot].on_time,
+                        )
+            
 
         return Engine(
             base_head_slot=self.base_head_slot,
@@ -182,7 +177,6 @@ class Engine:
             slot_to_owner=self.slot_to_owner,
             blocks=frozendict(new_blocks),
             remaining_votes=frozendict(new_remaining_votes),
-            stuck=new_stuck,
         )
         # --- EOF TRUSTED REGION --- #
 
@@ -451,7 +445,6 @@ class ActionTransformer:
                 
                 prev_diff = old_evil_votes.low + PROPOSER_BOOST - good_votes.up
                 assert prev_diff >= 0
-                assert self.remaining_votes[index] >= prev_diff
                 # curr_diff == self.remaining_votes[index] - prev_diff => self.remaining_votes[index] > prev_diff
                 curr_diff = good_votes.up + self.remaining_votes[index] - old_evil_votes.low - PROPOSER_BOOST
                 assert curr_diff > 0

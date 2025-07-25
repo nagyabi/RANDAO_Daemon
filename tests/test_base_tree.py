@@ -25,14 +25,28 @@ same_alpha_non_rec_arguments = [
     ("AH.H", 0.401),
     ("AHAAHA.H", 0.2001),
     ("AHH.A", 0.321),
+    ("AHH.A", 0.401),
     ("AHAAHA.H", 0.401),
     ("AHA.H", 0.401),
     ("AAHA.H", 0.401),
+    ("AAAAHA.H", 0.11),
+    ("AAAHAAAAH.A", 0.4301),
+    ("AHHHA.H", 0.498),
+    ("AH.A", [0.201, 0.19999]),
+    ("AH.A", [0.19999, 0.201]),
+    ("AHAAH.A", 0.43),
+    ("AAAAAAAAAAAAA.H", 0.09),
+    ("AAAAAAAH.A", 0.09)
+    
 ]
 
 @pytest.mark.parametrize("attack_string, alpha", same_alpha_non_rec_arguments)
-def test_same_alpha_non_recursive_generate_tree(attack_string: str, alpha: float):
-    trees = generate_tree(attack_string=attack_string, alphas=[alpha] * (len(attack_string) - 2))
+def test_recursive_generate_tree(attack_string: str, alpha: float | list[float]):
+    if isinstance(alpha, float):
+        alphas = [alpha] * (len(attack_string) - 2)
+    else:
+        alphas = alpha
+    trees = generate_tree(attack_string=attack_string, alphas=alphas)
     before, after = attack_string.split(".")
     whole = before + after
     
@@ -72,16 +86,16 @@ def test_same_alpha_non_recursive_generate_tree(attack_string: str, alpha: float
             engine = Engine(
                 base_head_slot=slot_0-1,
                 slot=Slot(slot_0, 0),
-                slot_to_alphas=frozendict({slot: alpha for slot in range(slot_0, max(slot_end, 32))}),
+                slot_to_alphas=frozendict({slot: alpha for slot, alpha in zip(range(slot_0, max(slot_end, 32)), alphas)}),
                 slot_to_owner=frozendict({i: st for i, st in enumerate(new_before + after, start=32 - len(new_before))}),
                 blocks=frozendict({}),
-                remaining_votes=frozendict({slot: alpha for slot in range(slot_0, max(slot_end, 32))}),
-                stuck=False,
+                remaining_votes=frozendict({slot: alpha for slot, alpha in zip(range(slot_0, max(slot_end, 32)), alphas)}),
+                #stuck=False,
             )
             transformer = ActionTransformer(
                 base_slot=slot_0-1,
                 slot=slot_0,
-                alphas=[alpha] * (slot_end - slot_0),
+                alphas=[alpha] * (slot_end - slot_0) if isinstance(alpha, float) else alphas[:slot_end - slot_0],
                 attack_string=new_before + "." + after,
             )
             
