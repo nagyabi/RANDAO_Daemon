@@ -1,5 +1,6 @@
 from collections import defaultdict
 from dataclasses import dataclass
+from typing import cast
 
 from frozendict import frozendict
 
@@ -221,10 +222,10 @@ class ActionTransformer:
         self.withheld_blocks: list[int] = []
 
         self.private_branch: list[int] = []
-        self.priv_votes = 0.0
+        self.priv_votes = VoteInterval(0.0, 0.0)
 
         self.public_branch: list[int] = []
-        self.pub_votes = 0.0
+        self.pub_votes = VoteInterval(0.0, 0.0)
         
 
     def append(self, actions: list[ActionSlot]) -> None:
@@ -416,6 +417,7 @@ class ActionTransformer:
         assert action.reference_slot is not None
         assert self.slot.phase == 1
         
+        evil_votes: VoteInterval
         if action.reference_slot in self.public_branch:
             good_votes  = self.pub_votes
             good_branch = self.public_branch
@@ -428,18 +430,67 @@ class ActionTransformer:
             
         else:
             raise ValueError
+        
+        old_evil_votes = evil_votes
         evil_votes += 1 - self.alphas[self.slot.num - self.slot_0]
+        evil_votes = cast(VoteInterval, evil_votes)
+        
         index = good_branch[0] - self.slot_0
         index_of_blocks = 0
         
         result: list[Action] = []
         advantage = PROPOSER_BOOST if is_strong else 0.0
-        while good_votes + advantage < evil_votes + EPSILON / 2 and index <= self.slot.num - self.slot_0:
+        tried = is_strong
+        while not (good_votes + advantage >= evil_votes + EPSILON / 2) and index <= self.slot.num - self.slot_0:
             # Making sure we are voting for the newest block
             while index_of_blocks < len(good_branch) - 1 and good_branch[index_of_blocks + 1] <= index + self.slot_0:
                 index_of_blocks += 1
+            if not tried and index + self.slot_0 < self.slot.num and not (good_votes + self.remaining_votes[index] <= old_evil_votes + PROPOSER_BOOST):
+                tried = True
+                # prev_diff - self.remaining[votes] == - curr_diff
+                
+                prev_diff = old_evil_votes.low + PROPOSER_BOOST - good_votes.up
+                assert prev_diff >= 0
+                assert self.remaining_votes[index] >= prev_diff
+                # curr_diff == self.remaining_votes[index] - prev_diff => self.remaining_votes[index] > prev_diff
+                curr_diff = good_votes.up + self.remaining_votes[index] - old_evil_votes.low - PROPOSER_BOOST
+                assert curr_diff > 0
+                assert self.remaining_votes[index] >= prev_diff
+                diff = max(prev_diff - EPSILON, 0.0)
+                necessary = evil_votes.up + EPSILON - good_votes.low - advantage
+                assert necessary > 0.0
+                if necessary <= diff + self.remaining_votes[self.slot.num - self.slot_0]:
+                    amount =  min(diff, necessary)
+                    if amount > 0:
+                        
+                        
+                        result.append(
+                            Vote(
+                                from_slot=index + self.slot_0,
+                                to_slot=good_branch[index_of_blocks],
+                                amount=amount,
+                            )
+                        )
+                        self.remaining_votes[index] -= amount
+                    if necessary - diff > 0:
+                        while index_of_blocks < len(good_branch) - 1 and good_branch[index_of_blocks + 1] <= index + self.slot_0:
+                            index_of_blocks += 1
+                        result.append(
+                            Vote(
+                                from_slot=self.slot.num,
+                                to_slot=good_branch[index_of_blocks],
+                                amount=necessary - diff,
+                            )
+                        )
+                        self.remaining_votes[self.slot.num - self.slot_0] -= necessary - diff
+                    good_votes += necessary
+                    continue
+                        
+                        
+                
             if good_votes + advantage + self.remaining_votes[index] >= evil_votes + EPSILON:
-                diff = evil_votes + EPSILON - good_votes - advantage
+                diff = evil_votes.up + EPSILON - good_votes.low - advantage
+                
                 good_votes += diff
                 self.remaining_votes[index] -= diff
                 if diff > 0:
@@ -510,6 +561,6 @@ class ActionTransformer:
         self.public_branch = []
         self.withheld_blocks = []
         self.private_branch = []
-        self.pub_votes = 0.0
-        self.priv_votes = 0.0
+        self.pub_votes = VoteInterval(0.0, 0.0)
+        self.priv_votes = VoteInterval(0.0, 0.0)
         return result

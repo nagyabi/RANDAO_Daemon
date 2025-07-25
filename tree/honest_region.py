@@ -335,11 +335,11 @@ def honest_region(
                         
                         ActionSlot(
                             action=ActionType.FLUSH,
-                            slot=Slot(slot + last_h + 1, phase=1),
+                            slot=Slot(slot + last_h, phase=1),
                         ),
                         ActionSlot(
                             action=ActionType.VOTE_NORMALLY,
-                            slot=Slot(slot + last_h + 1, phase=1),
+                            slot=Slot(slot + last_h, phase=1),
                         ),
                     ],
                     printer=switch_weak.printer[:-1],
@@ -377,7 +377,7 @@ def honest_region(
                                 ),
                                 ActionSlot(
                                     action=ActionType.FLUSH,
-                                    slot=Slot(slot + ind, phase=0),
+                                    slot=Slot(slot + ind - 1, phase=0),
                                 ),
                                 ActionSlot(
                                     action=ActionType.FORK_STRONG,

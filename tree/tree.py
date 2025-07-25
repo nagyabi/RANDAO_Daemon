@@ -661,7 +661,7 @@ def generate_tree(
 
 if __name__ == "__main__":
     # n = 10
-    trees = generate_tree("AHH.A", alphas=[0.4001] * 3)
+    trees = generate_tree("AHA.H", alphas=[0.4001] * 3)
     trees[min(trees)].print()
     # print({k: bool(v) for k, v in trees.items()})
     # tr = base_tree("A" * n + "HA.", alphas=[0.34] * (n + 2), previous={**{i: True for i in range(30-n, 30)}, **{30: False, 31: True}})
