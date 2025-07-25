@@ -1,2 +1,3 @@
+CACHE_FOLDER = ".cache"
 EPSILON = 1e-8
 PROPOSER_BOOST = 0.4
