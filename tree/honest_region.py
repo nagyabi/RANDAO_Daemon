@@ -123,7 +123,7 @@ class VoteChecker:
         if ind > self.current_index:
             return None
 
-        good += 1 - self.votes_static[self.current_index]
+        # good += 1 - self.votes_static[self.current_index]
 
         if self.head_is_pub:
             pub_votes, priv_votes = evil, good
@@ -145,7 +145,9 @@ class VoteChecker:
             priv_votes=priv_votes,
             remaining_votes=new_remaining_votes,
         )
-        assert result.head_is_pub == (not self.head_is_pub)
+
+        # assert result.head_is_pub == (not self.head_is_pub) # May not hold for strong switches
+
         return result
 
     def switch_weak(self) -> "VoteChecker | None":
@@ -269,8 +271,9 @@ def honest_region(
     result = HonestRegion(first=first_nodes[0], clean_out=first_nodes[-1])
 
     final_todos: list[tuple[VoteChecker, BaseNode]] = []
-    previous = None
+
     while todos:
+        previous = None
         base, link = todos.pop()
         while base.current_index < last_h:
             switched = base.switch_weak()

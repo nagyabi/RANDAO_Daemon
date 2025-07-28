@@ -1,8 +1,10 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from numbers import Real
-from typing import Literal, Sequence
+from typing import Generic, Literal, Sequence
 from functools import total_ordering
+
+from distribution import T_Distribution
 
 
 @dataclass(frozen=True)
@@ -109,11 +111,22 @@ class NodeState(Enum):
 
 
 @dataclass
-class BaseLink:
+class EvalEntry(Generic[T_Distribution]):
+    distributions: dict[str, T_Distribution] = field(
+        default_factory=dict
+    )  # printer -> distribution
+    const_min: float = float("-inf")
+
+
+@dataclass
+class BaseLink(Generic[T_Distribution]):
     actions: Sequence[ActionSlot]
     printer: Sequence[Literal["C", "N"]]
-    node: "BaseNode"
+    node: "BaseNode[T_Distribution]"
     state: LinkState
+    data: dict[str, EvalEntry[T_Distribution]] = field(
+        default_factory=dict
+    )  # prefix -> eval_entry
 
     def print(self, intend: str = ""):
         print(f"{intend}Actions:")
@@ -128,11 +141,14 @@ class BaseLink:
 
 
 @dataclass
-class BaseNode:
+class BaseNode(Generic[T_Distribution]):
     slot: Slot
-    links: list[BaseLink]
+    links: list[BaseLink[T_Distribution]]
     state: NodeState | None
     reduced: bool  # whether its reduced to a previous state
+    data: dict[str, EvalEntry[T_Distribution]] = field(
+        default_factory=dict
+    )  # prefix -> eval_entry
 
     def print(self, intend: str = ""):
         print(f"{intend}STATE")

@@ -1,9 +1,48 @@
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 import time
-from typing import Sequence
+from typing import Protocol, Sequence, TypeVar
 import numpy as np
 
 from utils import EPSILON
+
+
+class DistributionLike(Protocol):
+    def expected_value(self: "T_Distribution") -> np.float64: ...
+
+    def expected_value_in_distribution(self: "T_Distribution") -> "T_Distribution": ...
+
+    def increase_sacrifice(
+        self: "T_Distribution", sacrifice: int
+    ) -> "T_Distribution": ...
+
+    def max(self: "T_Distribution", other: "T_Distribution") -> "T_Distribution": ...
+
+    def max_unknown(
+        self: "T_Distribution", unknown: "T_Distribution"
+    ) -> "T_Distribution": ...
+
+    def max_same(
+        self: "T_Distribution", other: "T_Distribution"
+    ) -> "T_Distribution": ...
+
+    def max_const(self: "T_Distribution", const: float) -> "T_Distribution":
+        pass
+
+
+T_Distribution = TypeVar("T_Distribution", bound=DistributionLike)
+
+
+def max_dists(dists: list[T_Distribution]) -> T_Distribution:
+    while len(dists) > 1:
+        new_dists: list[T_Distribution] = [
+            a.max(b) for a, b in zip(dists[::2], dists[1::2])
+        ]
+        if len(dists) % 2 == 1:
+            new_dists.append(dists[-1])
+        dists = new_dists
+
+    return dists[0]
 
 
 @dataclass(frozen=True)
@@ -46,6 +85,14 @@ class ApproximatedDistribution:
         max_array = np.maximum(array1, array2)
         array = np.average(max_array, axis=1)
         return ApproximatedDistribution(distribution=array)
+
+    def max_same(self, other: "ApproximatedDistribution") -> "ApproximatedDistribution":
+        return ApproximatedDistribution(
+            np.maximum(self.distribution, other.distribution)
+        )
+
+    def max_const(self, const: float) -> "ApproximatedDistribution":
+        return ApproximatedDistribution(np.maximum(self.distribution, const))
 
 
 def compress_distribution(distribution: Sequence[float], out_size: int) -> np.ndarray:

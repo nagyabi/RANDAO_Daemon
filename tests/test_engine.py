@@ -33,7 +33,6 @@ def test_simple_ex_ante(base_slot: int, alpha: float, success: bool):
         ),
         blocks=frozendict({}),
         remaining_votes=frozendict({base_slot + 1: alpha, base_slot + 2: alpha}),
-        stuck=False,
     )
 
     n_plus_1_1 = engine.progress(

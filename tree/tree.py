@@ -663,11 +663,30 @@ def generate_tree(
     return result
 
 
+def union_tree(trees: dict[int, BaseNode | None]) -> None:
+    def rec_link_union(link: BaseLink):
+        if link.node.reduced:
+            if link.node.slot.num in trees:
+                assert trees[link.node.slot.num] is not None
+                link.node = trees[link.node.slot.num]
+        else:
+            rec_node_union(link.node)
+
+    def rec_node_union(node: BaseNode):
+        for link in node.links:
+            rec_link_union(link)
+
+    for tree in trees.values():
+        if tree is None:
+            continue
+        rec_node_union(tree)
+
+
 if __name__ == "__main__":
     # n = 10
-    attack_string = "AAHA.A"
+    attack_string = "AHH.A"
     trees = generate_tree(
-        attack_string, alphas=[0.4981] * len(attack_string.split(".")[0])
+        attack_string, alphas=[0.4351] * len(attack_string.split(".")[0])
     )
     trees[min(trees)].print()
     # print({k: bool(v) for k, v in trees.items()})

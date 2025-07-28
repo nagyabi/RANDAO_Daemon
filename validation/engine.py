@@ -232,6 +232,7 @@ class ActionTransformer:
             raise e
 
     def progress(self) -> tuple[list[ProposeBlock], list[Vote]]:
+        self.handled_honest_actions = False
         res_actions: list[Action] = []
 
         # new_pub_votes = 0.0
@@ -314,12 +315,13 @@ class ActionTransformer:
 
         if self.slot.phase == 1:
             # honest voting for new head
-            if self.head in self.public_branch:
-                self.pub_votes += 1 - self.alphas[self.slot.num - self.slot_0]
-            elif self.head in self.private_branch:
-                self.priv_votes += 1 - self.alphas[self.slot.num - self.slot_0]
-            else:
-                assert not self.public_branch and not self.private_branch
+            if not self.handled_honest_actions:
+                if self.head in self.public_branch:
+                    self.pub_votes += 1 - self.alphas[self.slot.num - self.slot_0]
+                elif self.head in self.private_branch:
+                    self.priv_votes += 1 - self.alphas[self.slot.num - self.slot_0]
+                else:
+                    assert not self.public_branch and not self.private_branch
 
             # if not self.normal:
             #    self.pub_votes += new_pub_votes
@@ -466,6 +468,7 @@ class ActionTransformer:
         result: list[Action] = []
         advantage = PROPOSER_BOOST if is_strong else 0.0
         tried = is_strong
+        ambigous = False
         while (
             not (good_votes + advantage >= evil_votes + EPSILON / 2)
             and index <= self.slot.num - self.slot_0
@@ -534,6 +537,8 @@ class ActionTransformer:
                         )
                     good_votes += necessary
                     continue
+                else:
+                    ambigous = True
 
             if (
                 good_votes + advantage + self.remaining_votes[index]
@@ -566,6 +571,26 @@ class ActionTransformer:
         assert index <= self.slot.num - self.slot_0
         self.strong_fork_parent = self.head = good_branch[-1]
 
+        if action.reference_slot in self.public_branch:
+            self.pub_votes = good_votes
+        elif action.reference_slot in self.private_branch:
+            self.priv_votes = good_votes
+
+        self.handled_honest_actions = True
+        if ambigous:
+
+            self.pub_votes += VoteInterval(
+                0.0, 1 - self.alphas[self.slot.num - self.slot_0]
+            )
+            self.priv_votes += VoteInterval(
+                0.0, 1 - self.alphas[self.slot.num - self.slot_0]
+            )
+        else:
+            if action.reference_slot in self.public_branch:
+                self.priv_votes = evil_votes
+            elif action.reference_slot in self.private_branch:
+                self.pub_votes = evil_votes
+
         return result
 
     def fork_strong(self) -> list[Action]:
@@ -590,9 +615,6 @@ class ActionTransformer:
             branch = self.public_branch
         elif self.head in self.private_branch:
             branch = self.private_branch
-        # elif self.head == self.last_consens_block:
-        #    pass
-        # assert not self.public_branch and not self.priv
         else:
             raise ValueError
         assert branch[-1] == self.head

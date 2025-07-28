@@ -37,6 +37,8 @@ same_alpha_non_rec_arguments = [
     ("AHAAH.A", 0.43),
     ("AAAAAAAAAAAAA.H", 0.09),
     ("AAAAAAAH.A", 0.09),
+    ("AHHHHA.A", 0.499),
+    ("AHH.A", 0.39),
 ]
 
 
