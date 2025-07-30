@@ -1,7 +1,7 @@
 from frozendict import frozendict
 import pytest
 
-from tree.tree import generate_tree
+from tree.tree import generate_tree, union_tree
 from tree.utils import ActionSlot, ActionType, BaseNode, Slot
 from validation.engine import ActionTransformer, Engine, ProposeBlock, Vote
 
@@ -49,6 +49,7 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
     else:
         alphas = alpha
     trees = generate_tree(attack_string=attack_string, alphas=alphas)
+    union_tree(trees)
     before, after = attack_string.split(".")
     whole = before + after
 
@@ -64,17 +65,9 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
         while index < len(todos):
             node, actions, printer = todos[index]
             if not node.links and todos[index][0].reduced:
-                if node.slot.num in trees:
-                    assert trees[node.slot.num] is not None
-                    todos.append(
-                        (
-                            trees[node.slot.num],
-                            actions,
-                            printer,
-                        )
-                    )
-                else:
-                    to_check.append(todos[index])
+                assert node.slot.num not in trees
+                
+                to_check.append(todos[index])
             for link in node.links:
                 todos.append(
                     (
