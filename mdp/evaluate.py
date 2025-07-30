@@ -1,7 +1,7 @@
 from typing import Callable
 
 import numpy as np
-from distribution import (
+from mdp.distribution import (
     ApproximatedDistribution,
     T_Distribution,
     compress_distribution,

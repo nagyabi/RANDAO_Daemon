@@ -2,7 +2,7 @@ from itertools import product
 import numpy as np
 import pytest
 
-from distribution import ApproximatedDistribution
+from mdp.distribution import ApproximatedDistribution
 
 
 dist1 = ApproximatedDistribution(

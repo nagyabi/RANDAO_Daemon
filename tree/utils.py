@@ -4,7 +4,7 @@ from numbers import Real
 from typing import Generic, Literal, Sequence
 from functools import total_ordering
 
-from distribution import T_Distribution
+from mdp.distribution import T_Distribution
 
 
 @dataclass(frozen=True)

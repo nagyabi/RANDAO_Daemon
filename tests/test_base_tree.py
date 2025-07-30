@@ -66,7 +66,7 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
             node, actions, printer = todos[index]
             if not node.links and todos[index][0].reduced:
                 assert node.slot.num not in trees
-                
+
                 to_check.append(todos[index])
             for link in node.links:
                 todos.append(

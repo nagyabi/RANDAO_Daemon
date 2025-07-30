@@ -2,7 +2,7 @@ from typing import Sequence
 import numpy as np
 import pytest
 
-from distribution import compress_distribution
+from mdp.distribution import compress_distribution
 
 args = [
     ([0, 1, 4, 5], np.array([0.5, 4.5], dtype=np.float64)),
