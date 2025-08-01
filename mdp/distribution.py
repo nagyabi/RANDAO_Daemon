@@ -1,6 +1,5 @@
-from abc import ABC, abstractmethod
 from dataclasses import dataclass
-import time
+from scipy.stats import binom
 from typing import Protocol, Sequence, TypeVar
 import numpy as np
 
@@ -49,7 +48,7 @@ def max_dists(dists: list[T_Distribution]) -> T_Distribution:
 class ApproximatedDistribution:
     distribution: np.ndarray
 
-    def expected_value(self) -> np.float64:
+    def expected_value(self) -> float:
         return np.average(self.distribution)
 
     def expected_value_in_distribution(self) -> "ApproximatedDistribution":
@@ -95,7 +94,7 @@ class ApproximatedDistribution:
         return ApproximatedDistribution(np.maximum(self.distribution, const))
 
 
-def compress_distribution(distribution: Sequence[float], out_size: int) -> np.ndarray:
+def compress_distribution(distribution: Sequence[float], out_size: int, inp_probs: Sequence[float] | None = None) -> np.ndarray:
     """
     Compresses a uniform distribution to a smaller distribution
     E.g. distribution=[0, 1, 3, 6], out_size=2 -> np.array([0.5, 4.5], dtype=np.float64)
@@ -109,8 +108,8 @@ def compress_distribution(distribution: Sequence[float], out_size: int) -> np.nd
     acc_prob_in = 0.0
 
     cluster: list[float] = []
-    for elem in distribution:
-        prob = prob_inp
+    for i, elem in enumerate(distribution):
+        prob = prob_inp if inp_probs is None else inp_probs[i]
         while acc_prob_in + prob >= prob_out:
             assert acc_prob_in <= prob_out
             rest = acc_prob_in + prob - prob_out
@@ -129,6 +128,10 @@ def compress_distribution(distribution: Sequence[float], out_size: int) -> np.nd
 
     return np.array(result, dtype=np.float64)
 
+def binom_compressed(alpha: float, size: int) -> ApproximatedDistribution:
+    binomial = binom.pmf(np.arange(32 + 1), 32, alpha)
+    dist = compress_distribution(np.arange(32 + 1), size, inp_probs=binomial)
+    return ApproximatedDistribution(distribution=dist)
 
 if __name__ == "__main__":
     pass

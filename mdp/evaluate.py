@@ -4,6 +4,7 @@ import numpy as np
 from mdp.distribution import (
     ApproximatedDistribution,
     T_Distribution,
+    binom_compressed,
     compress_distribution,
     max_dists,
 )
@@ -17,6 +18,7 @@ def evaluate(
     base_dist: Callable[[str], T_Distribution],
     node: BaseNode,
     printers: frozenset[str],
+    sacrifice_func: Callable[[str], int] | None = None
 ):
     before, _ = attack_string.split(".")
     slot_0 = 32 - len(before)
@@ -24,6 +26,9 @@ def evaluate(
 
     def sacrifice(printer: str) -> int:
         return sum([a == "A" and p == "N" for a, p in zip(before, printer)])
+
+    if sacrifice_func is None:
+        sacrifice_func = sacrifice
 
     def known(printer: str, slot: int) -> bool:
         return all(
@@ -43,7 +48,7 @@ def evaluate(
 
             for prefix in new_prefixes:
                 node.data[prefix] = EvalEntry(
-                    {prefix: base_dist(prefix).increase_sacrifice(sacrifice(prefix))},
+                    {prefix: base_dist(prefix).increase_sacrifice(sacrifice_func(prefix))},
                 )
             return
         if not new_prefixes:
@@ -116,13 +121,11 @@ def evaluate(
 
 
 if __name__ == "__main__":
-    alpha = 0.39999
+    alpha = 15 / 32
 
-    dist_np = np.sort(np.random.binomial(32, alpha, 1024 * 128))
-    dist = ApproximatedDistribution(
-        compress_distribution(distribution=dist_np, out_size=8)
-    )
-    attack_string = "AHHA.H"
+    
+    dist = binom_compressed(alpha, 8)
+    attack_string = "AH.A"
     trees = generate_tree(
         attack_string, alphas=[alpha] * len(attack_string.split(".")[0])
     )
@@ -135,6 +138,7 @@ if __name__ == "__main__":
         base_dist=lambda _: dist,
         node=trees[min(trees)],
         printers=frozenset({""}),
+        sacrifice_func=None,
     )
     eval_entry = trees[min(trees)].data[""]
     distr = max_dists(list(eval_entry.distributions.values()))
