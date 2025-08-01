@@ -18,7 +18,7 @@ def evaluate(
     base_dist: Callable[[str], T_Distribution],
     node: BaseNode,
     printers: frozenset[str],
-    sacrifice_func: Callable[[str], int] | None = None
+    sacrifice_func: Callable[[str], int] | None = None,
 ):
     before, _ = attack_string.split(".")
     slot_0 = 32 - len(before)
@@ -48,7 +48,11 @@ def evaluate(
 
             for prefix in new_prefixes:
                 node.data[prefix] = EvalEntry(
-                    {prefix: base_dist(prefix).increase_sacrifice(sacrifice_func(prefix))},
+                    {
+                        prefix: base_dist(prefix).increase_sacrifice(
+                            sacrifice_func(prefix)
+                        )
+                    },
                 )
             return
         if not new_prefixes:
@@ -123,7 +127,6 @@ def evaluate(
 if __name__ == "__main__":
     alpha = 15 / 32
 
-    
     dist = binom_compressed(alpha, 8)
     attack_string = "AH.A"
     trees = generate_tree(

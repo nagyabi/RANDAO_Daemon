@@ -94,7 +94,11 @@ class ApproximatedDistribution:
         return ApproximatedDistribution(np.maximum(self.distribution, const))
 
 
-def compress_distribution(distribution: Sequence[float], out_size: int, inp_probs: Sequence[float] | None = None) -> np.ndarray:
+def compress_distribution(
+    distribution: Sequence[float],
+    out_size: int,
+    inp_probs: Sequence[float] | None = None,
+) -> np.ndarray:
     """
     Compresses a uniform distribution to a smaller distribution
     E.g. distribution=[0, 1, 3, 6], out_size=2 -> np.array([0.5, 4.5], dtype=np.float64)
@@ -128,10 +132,12 @@ def compress_distribution(distribution: Sequence[float], out_size: int, inp_prob
 
     return np.array(result, dtype=np.float64)
 
+
 def binom_compressed(alpha: float, size: int) -> ApproximatedDistribution:
     binomial = binom.pmf(np.arange(32 + 1), 32, alpha)
     dist = compress_distribution(np.arange(32 + 1), size, inp_probs=binomial)
     return ApproximatedDistribution(distribution=dist)
+
 
 if __name__ == "__main__":
     pass
