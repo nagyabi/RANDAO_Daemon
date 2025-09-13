@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import os
 from typing import Sequence
 
 import numpy as np
@@ -10,6 +11,8 @@ from simulation.votes import VoteSimulator
 from tree.tree import generate_tree, reset_tree, union_tree
 from tree.utils import BaseNode
 import ruptures as rpt
+
+from utils import CACHE_FOLDER
 
 
 @dataclass(frozen=True)
@@ -52,6 +55,8 @@ class ValueIteration:
         self.base_values: dict[int, dict[AttackStringVotes, float]] = {}
         self.values: dict[int, dict[float, dict[AttackStringVotes, float]]] = {}
         self.iteration_num = 0
+
+        self.folder = os.path.join(CACHE_FOLDER, "value_iteration", "")
 
         self.init_values()
 
@@ -115,10 +120,15 @@ class ValueIteration:
                     # + (32 - 1 - self.size_postfix) * self.alpha
                 )
 
-            true_diffs[base_string_e_plus_1] = 1 + true_diff / len(self.base_strings)
+            true_diffs[base_string_e_plus_1] = true_diff / len(self.base_strings)
             self.base_values[self.iteration_num][base_string_e_plus_1] = base / len(
                 self.base_strings
             )
+        min_base = min(self.base_values[self.iteration_num].values())
+        self.base_values[self.iteration_num] = {
+            attack_string: value - min_base
+            for attack_string, value in self.base_values[self.iteration_num].items()
+        }
         diff_data = np.sort(np.array(list(true_diffs.values()), dtype=np.float64))
         algo = rpt.Dynp(model="l2", min_size=1, jump=1).fit(diff_data)
         breakpoints: list[int] = algo.predict(n_bkps=self.diff_cluster_size - 1)
@@ -192,6 +202,7 @@ def main():
     value_iteration.iteration()
     value_iteration.iteration()
     value_iteration.iteration()
+    print(value_iteration.values[3])
 
 
 if __name__ == "__main__":
