@@ -31,6 +31,7 @@ def evaluate(
         sacrifice_func = sacrifice
 
     def known(printer: str, slot: int) -> bool:
+        assert len(printer) >= l_bef
         return all(
             [
                 a == "A" or p == "N"
@@ -125,10 +126,10 @@ def evaluate(
 
 
 if __name__ == "__main__":
-    alpha = 15 / 32
+    alpha = 0.22
 
     dist = binom_compressed(alpha, 8)
-    attack_string = "AH.A"
+    attack_string = "AHHHAHAHAH.A"  # AHHHAHAH
     trees = generate_tree(
         attack_string, alphas=[alpha] * len(attack_string.split(".")[0])
     )
@@ -139,11 +140,11 @@ if __name__ == "__main__":
         attack_string=attack_string,
         trees=trees,
         base_dist=lambda _: dist,
-        node=trees[min(trees)],
+        node=trees[30],
         printers=frozenset({""}),
         sacrifice_func=None,
     )
-    eval_entry = trees[min(trees)].data[""]
+    eval_entry = trees[30].data[""]
     distr = max_dists(list(eval_entry.distributions.values()))
     distr = distr.max_const(eval_entry.const_min)
     exp_val = distr.expected_value()

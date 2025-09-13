@@ -1,3 +1,4 @@
+from collections import defaultdict
 from dataclasses import dataclass
 from scipy.stats import binom
 from typing import Protocol, Sequence, TypeVar
@@ -133,9 +134,18 @@ def compress_distribution(
     return np.array(result, dtype=np.float64)
 
 
-def binom_compressed(alpha: float, size: int) -> ApproximatedDistribution:
-    binomial = binom.pmf(np.arange(32 + 1), 32, alpha)
-    dist = compress_distribution(np.arange(32 + 1), size, inp_probs=binomial)
+def binom_compressed(
+    alpha: float, size: int, diff: float = 0.0
+) -> ApproximatedDistribution:
+    binomial = binom.pmf(np.arange(32), 32 - 1, alpha)
+
+    val_to_prob: dict[float, float] = defaultdict(float)
+    for i, prob in enumerate(binomial):
+        for n_prob, val in [(1 - alpha, 0.0), (alpha, 1.0 + diff)]:
+            val_to_prob[i + val] += prob * n_prob
+    vals = sorted(list(val_to_prob))
+    probs = [val_to_prob[v] for v in vals]
+    dist = compress_distribution(vals, size, inp_probs=probs)
     return ApproximatedDistribution(distribution=dist)
 
 

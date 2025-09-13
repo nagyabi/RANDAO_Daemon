@@ -24,7 +24,7 @@ from utils import EPSILON, PROPOSER_BOOST
 
 
 def base_tree(
-    attack_string: str, alphas: list[float], previous: dict[int, bool]
+    attack_string: str, alphas: Sequence[float], previous: dict[int, bool]
 ) -> BaseNode | None:
     if attack_string[0] == "H":
         return None
@@ -649,7 +649,7 @@ def base_tree(
 
 
 def generate_tree(
-    attack_string: str, alphas: list[float]
+    attack_string: str, alphas: Sequence[float]
 ) -> dict[int, BaseNode | None]:
     before, after = attack_string.split(".")
     assert len(before) + len(after) - 1 == len(alphas)
@@ -680,6 +680,18 @@ def union_tree(trees: dict[int, BaseNode | None]) -> None:
         if tree is None:
             continue
         rec_node_union(tree)
+
+
+def reset_tree(trees: dict[int, BaseNode | None]) -> None:
+    def reset_tree(node: BaseNode):
+        node.data = {}
+        for link in node.links:
+            link.data = {}
+            reset_tree(link.node)
+
+    for tree in trees.values():
+        if tree is not None:
+            reset_tree(tree)
 
 
 if __name__ == "__main__":
