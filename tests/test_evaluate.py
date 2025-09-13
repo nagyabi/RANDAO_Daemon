@@ -93,11 +93,6 @@ def test_evaluate(attack_string: str, alphas: list[float]):
             needs_knowledge = all_known(
                 before, printer, tree.slot.num + tree.slot.phase, slot_0
             )
-            rest_epoch_string = before[tree.slot.num - slot_0 :]
-
-            # if not all(all(ch == "N" or atsr == "A" for ch, atsr in zip(need, rest_epoch_string)) for need in needs_knowledge):
-            #    pass
-            # assert all(all(ch == "N" or atsr == "A" for ch, atsr in zip(need, rest_epoch_string)) for need in needs_knowledge)
 
             needs_knowledge -= set(knowledge)
             for new_knowledge in needs_knowledge:
@@ -120,10 +115,7 @@ def test_evaluate(attack_string: str, alphas: list[float]):
                 sacrifice_func=None,
             )
 
-            # try:
             best_link = max(tree.links, key=lambda link: eval_data(link.data[printer]))
-            # except Exception:
-            #    pass
 
             printer = (printer + best_link.printer)[:l_bef]
             tree = best_link.node

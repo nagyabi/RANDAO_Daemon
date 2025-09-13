@@ -149,7 +149,5 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
                     for slot in range(slot_0, engine.slot.num + 1)
                 ]
             )
-            if not real_printer.startswith(printer):
-                pass
             assert len(printer) >= 32 - slot_0
             assert real_printer.startswith(printer)
