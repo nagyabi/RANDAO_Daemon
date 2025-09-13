@@ -3,6 +3,7 @@ import os
 from git import Repo
 
 CACHE_FOLDER = ".cache"
+DATASET_FOLDER = ".dataset"
 EPSILON = 1e-8
 PROPOSER_BOOST = 0.4
 
