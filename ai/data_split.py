@@ -71,6 +71,16 @@ def split_data(
             f"Iteration {iteration} not found in values. Biggest iteration is {max(values)}"
         )
         return
+    
+    # Postproc values
+    ite_values = values[iteration]
+    all_vals = [v for entry in ite_values.values() for v in entry.values()]
+    mean = sum(all_vals) / len(all_vals)
+    ite_values = {diff: {attack_string: v - mean for attack_string, v in entry.items()} for diff, entry in ite_values.items()}
+
+    ite_base_values = base_values[iteration]
+    mean = sum(ite_base_values.values()) / len(ite_base_values)
+    ite_base_values = {attack_string: v - mean for attack_string, v in ite_base_values.items()}
 
     similar_dataset_folder = os.path.join(
         DATASET_FOLDER,
@@ -126,7 +136,7 @@ def split_data(
 
     random.shuffle(base_strings)
     train_val = int(len(base_strings) * train_weight)
-    val_test = int(len(base_strings) * val_weight)
+    val_test = int(len(base_strings) * (train_weight + val_weight))
 
     train = base_strings[:train_val]
     val = base_strings[train_val:val_test]
@@ -145,7 +155,7 @@ def split_data(
         return (attack_string, base_string.votes)
 
     def base_to_json(base_string: AttackStringVotes):
-        value = base_values[iteration][base_string]
+        value = ite_base_values[base_string]
         return [*convert_base_string(base_string), value]
 
     diffs = set(end_string_to_diff[iteration].values())
@@ -159,7 +169,7 @@ def split_data(
         before, after = attack_string.attack_string.split(".")
         before = [1 if ch == "A" else 0 for ch in before]
         after = [1 if ch == "A" else 0 for ch in after]
-        val = values[iteration][diff][attack_string]
+        val = ite_values[diff][attack_string]
         return [after, diff_to_idx[diff], before, attack_string.votes, val]
 
     for folder, data in zip(
