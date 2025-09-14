@@ -71,16 +71,21 @@ def split_data(
             f"Iteration {iteration} not found in values. Biggest iteration is {max(values)}"
         )
         return
-    
+
     # Postproc values
     ite_values = values[iteration]
     all_vals = [v for entry in ite_values.values() for v in entry.values()]
     mean = sum(all_vals) / len(all_vals)
-    ite_values = {diff: {attack_string: v - mean for attack_string, v in entry.items()} for diff, entry in ite_values.items()}
+    ite_values = {
+        diff: {attack_string: v - mean for attack_string, v in entry.items()}
+        for diff, entry in ite_values.items()
+    }
 
     ite_base_values = base_values[iteration]
     mean = sum(ite_base_values.values()) / len(ite_base_values)
-    ite_base_values = {attack_string: v - mean for attack_string, v in ite_base_values.items()}
+    ite_base_values = {
+        attack_string: v - mean for attack_string, v in ite_base_values.items()
+    }
 
     similar_dataset_folder = os.path.join(
         DATASET_FOLDER,

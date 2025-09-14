@@ -5,6 +5,7 @@ from typing import Literal
 import torch
 from torch.utils.data import Dataset, DataLoader
 
+from ai.base import BaseTask, DiffTask, Task, ValueTask
 from utils import DATASET_FOLDER
 
 
@@ -83,6 +84,7 @@ def get_base_dataloader(
     dataset = BaseDataset(json_path, classification=classification)
     return DataLoader(dataset, batch_size=batch_size, shuffle=shuffle)
 
+
 def get_value_dataset_loader(
     number_of_adv_validators: int,
     number_of_validators: int,
@@ -101,11 +103,25 @@ def get_value_dataset_loader(
         "value.json",
     )
     dataset = ValuesDataset(
-        json_path,
-        after=[1 if ch == "A" else 0 for ch in after],
-        diff=diff
+        json_path, after=[1 if ch == "A" else 0 for ch in after], diff=diff
     )
     return DataLoader(dataset, batch_size=batch_size, shuffle=shuffle)
+
+
+def get_dataloader(variant: Task, **kwargs):
+    if isinstance(variant, BaseTask):
+        return get_base_dataloader(classification=False, **kwargs)
+    elif isinstance(variant, DiffTask):
+        return get_base_dataloader(classification=True, **kwargs)
+    elif isinstance(variant, ValueTask):
+        return get_value_dataset_loader(
+            diff=variant.diff,
+            after=variant.after,
+            **kwargs,
+        )
+    else:
+        raise ValueError(f"Unrecognized task {variant}")
+
 
 if __name__ == "__main__":
     dataloader = get_base_dataloader(

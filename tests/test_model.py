@@ -26,6 +26,7 @@ def test_model_inference():
     b_out = multi_out(batched_bin_array, batched_alphas_array)
     assert tuple(b_out.shape) == (2, 3)
 
+
 def test_bigger_model_interface():
     single_out = Med1DNet(input_size=9, m=None).cuda()
     bin_array = torch.tensor([0, 1, 1, 0, 0, 1, 0, 1, 0]).cuda()

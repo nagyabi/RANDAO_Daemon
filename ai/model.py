@@ -22,7 +22,7 @@ class Small1DNet(nn.Module):
         self.bias = nn.Parameter(torch.zeros(1))
 
         # Gamma parameter (positive enforced via softplus)
-        #self.gamma_param = nn.Parameter(torch.tensor(0.8))
+        # self.gamma_param = nn.Parameter(torch.tensor(0.8))
 
         # Small convolutional feature extractor
         self.conv = nn.Sequential(
@@ -63,12 +63,12 @@ class Small1DNet(nn.Module):
             + self.bias
         )
 
-        #gamma = torch.sigmoid(self.gamma_param)  # enforce [0, 1]
-        #device = aggregated.device
-        #pos_weights = gamma ** torch.arange(
+        # gamma = torch.sigmoid(self.gamma_param)  # enforce [0, 1]
+        # device = aggregated.device
+        # pos_weights = gamma ** torch.arange(
         #    self.input_size, device=device, dtype=aggregated.dtype
-        #)
-        #aggregated = aggregated * pos_weights.unsqueeze(0)
+        # )
+        # aggregated = aggregated * pos_weights.unsqueeze(0)
 
         # Convolutional feature extraction
         x = aggregated.unsqueeze(1)  # (batch, 1, N)
@@ -80,6 +80,7 @@ class Small1DNet(nn.Module):
             return out.squeeze(-1)  # regression
         else:
             return F.softmax(out, dim=-1)  # classification
+
 
 class Med1DNet(nn.Module):
     def __init__(self, input_size: int, m: int | None = None):
@@ -94,13 +95,10 @@ class Med1DNet(nn.Module):
         self.bias = nn.Parameter(torch.zeros(1))
 
         # Gamma parameter (restricted to (0,1) via sigmoid)
-        #self.gamma_param = nn.Parameter(torch.tensor(0.1))
+        # self.gamma_param = nn.Parameter(torch.tensor(0.1))
 
         # Light convolutional stem
-        self.conv = nn.Sequential(
-            nn.Conv1d(1, 4, kernel_size=3, padding=1),
-            nn.ReLU()
-        )
+        self.conv = nn.Sequential(nn.Conv1d(1, 4, kernel_size=3, padding=1), nn.ReLU())
 
         # MLP layers
         hidden_dim = 64
@@ -127,15 +125,18 @@ class Med1DNet(nn.Module):
         bin_array = bin_array.float()
         vote_array = vote_array.float()
 
-        aggregated = bin_array * vote_array * self.w1 + \
-                     bin_array * self.w2 + \
-                     vote_array * self.w3 + self.bias
+        aggregated = (
+            bin_array * vote_array * self.w1
+            + bin_array * self.w2
+            + vote_array * self.w3
+            + self.bias
+        )
 
         # Constrain gamma to (0,1)
-        #gamma = torch.sigmoid(self.gamma_param)
-        #device = aggregated.device
-        #pos_weights = gamma ** torch.arange(self.input_size, device=device, dtype=aggregated.dtype)
-        #aggregated = aggregated * pos_weights.unsqueeze(0)
+        # gamma = torch.sigmoid(self.gamma_param)
+        # device = aggregated.device
+        # pos_weights = gamma ** torch.arange(self.input_size, device=device, dtype=aggregated.dtype)
+        # aggregated = aggregated * pos_weights.unsqueeze(0)
 
         # Convolutional feature extraction (light)
         x = aggregated.unsqueeze(1)  # (batch, 1, N)
@@ -151,6 +152,7 @@ class Med1DNet(nn.Module):
             return out.squeeze(-1)
         else:
             return F.softmax(out, dim=-1)
+
 
 class Bigger1DNet(nn.Module):
     def __init__(self, input_size: int, m: int | None = None):
@@ -191,9 +193,12 @@ class Bigger1DNet(nn.Module):
         bin_array = bin_array.float()
         vote_array = vote_array.float()
 
-        aggregated = bin_array * vote_array * self.w1 + \
-                     bin_array * self.w2 + \
-                     vote_array * self.w3 + self.bias
+        aggregated = (
+            bin_array * vote_array * self.w1
+            + bin_array * self.w2
+            + vote_array * self.w3
+            + self.bias
+        )
 
         # Flatten directly, no convolution, no gamma weighting
         features = aggregated  # (batch, N)

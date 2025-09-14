@@ -5,8 +5,9 @@ import torch.optim as optim
 from tqdm import tqdm
 import json
 import os
+from ai.base import BaseTask, DiffTask, Task, ValueTask
 from ai.model import Bigger1DNet, Med1DNet, Small1DNet
-from ai.data_load import get_base_dataloader
+from ai.data_load import get_base_dataloader, get_dataloader, get_value_dataset_loader
 from utils import MODEL_FOLDER, get_current_commit
 
 
@@ -16,7 +17,7 @@ def train(
     number_of_validators: int,
     dataset_name: str,
     size_postfix: int,
-    m: int | None = None,
+    variant: Task,
     batch_size=32,
     lr=1e-3,
     epochs=20,
@@ -26,35 +27,40 @@ def train(
         MODEL_FOLDER,
         model_name,
         f"adv={number_of_adv_validators},all={number_of_validators}",
+        variant.folder(),
     )
     if os.path.exists(save_dir):
         print(f"Model named {model_name} already exists")
         return
     os.makedirs(save_dir)
-    
-    
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     # Dataset & DataLoaders
+    m = None
+    if isinstance(variant, DiffTask):
+        m = variant.num_of_categories
     classification = m is not None
-    train_loader = get_base_dataloader(
-        number_of_adv_validators,
-        number_of_validators,
+
+    train_loader = get_dataloader(
+        variant,
+        number_of_adv_validators=number_of_adv_validators,
+        number_of_validators=number_of_validators,
         task="train",
         name=dataset_name,
         batch_size=batch_size,
         shuffle=True,
-        classification=classification,
     )
-    val_loader = get_base_dataloader(
-        number_of_adv_validators,
-        number_of_validators,
+    val_loader = get_dataloader(
+        variant,
+        number_of_adv_validators=number_of_adv_validators,
+        number_of_validators=number_of_validators,
         task="val",
         name=dataset_name,
         batch_size=batch_size,
         shuffle=True,
-        classification=classification,
     )
+
     # Base Values
     vals: list[float] = []
     for _, _, val in train_loader:
@@ -148,11 +154,11 @@ def train(
         json.dump(history, f, indent=2)
 
     print("Training complete. Metrics saved at:", metrics_path)
-    
+
     metadata_path = os.path.join(save_dir, "metadata.json")
     now = datetime.now()
     formatted = now.strftime("%Y.%m.%d %H:%M")
-    
+
     metadata = {
         "adv": number_of_adv_validators,
         "all": number_of_validators,
@@ -169,12 +175,12 @@ def train(
 if __name__ == "__main__":
     # Example run
     train(
-        model_name="learner4",
+        model_name="palko",
         number_of_adv_validators=int(1_000_000 * 0.4301),
         number_of_validators=1_000_000,
         dataset_name="first",
         size_postfix=15,
-        m=None,  # or set an int for classification
+        variant=ValueTask(0, "A"),  # or set an int for classification
         batch_size=32,
         lr=1e-4,
         epochs=1000,
