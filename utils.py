@@ -29,7 +29,13 @@ def get_commit_and_parents(commit_hash: str, repo_path: str = "."):
     return [c.hexsha for c in commits]
 
 
-def get_cache_folder(depracated_commit: str, base_folder: str, repo_path=".") -> str:
+def get_cache_folder(
+    depracated_commit: str,
+    base_folder: str,
+    repo_path=".",
+    write: bool = True,
+    additional_commits: list[str] | None = None,
+) -> str | None:
     """
     Finds or creates a cache folder based on versioning rules.
     """
@@ -49,14 +55,17 @@ def get_cache_folder(depracated_commit: str, base_folder: str, repo_path=".") ->
     # Check each existing folder (sorted numerically)
     chosen_id: str = None
     for folder_id in sorted(index, key=int):
-        commits = index[folder_id]
+        commits = set(index[folder_id])
         if not all_deprecated_commits.intersection(commits):
-            # Reuse this folder, append commit if new
-            if current_commit not in commits:
-                commits.append(current_commit)
+            commits.add(current_commit)
+            if additional_commits is not None:
+                commits.update(additional_commits)
             chosen_id = folder_id
+            index[folder_id] = list(commits)
             break
     if chosen_id is None:
+        if not write:
+            return None
         # No good folder, create a new one
         if index:
             next_id = max(map(int, index.keys())) + 1
@@ -66,8 +75,9 @@ def get_cache_folder(depracated_commit: str, base_folder: str, repo_path=".") ->
         index[chosen_id] = [current_commit]
 
     # Persist updated index
-    with open(index_file, "w") as f:
-        json.dump(index, f, indent=2)
+    if write:
+        with open(index_file, "w") as f:
+            json.dump(index, f, indent=2)
 
     # Ensure the chosen cache folder exists
     chosen_path = os.path.join(base_folder, chosen_id)

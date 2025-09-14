@@ -11,6 +11,7 @@ arguments = [
     (np.array([6, 10, 21, 28, 29.6])),
 ]
 
+
 @pytest.mark.parametrize("array", arguments)
 def test_means(array: np.ndarray):
     result = means(array)

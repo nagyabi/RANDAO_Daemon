@@ -26,7 +26,6 @@ class AttackStringVotes:
 
 
 class ValueIteration:
-    trees: dict[AttackStringVotes, dict[int, BaseNode[ApproximatedDistribution] | None]]
     base_strings: list[AttackStringVotes]
     attack_strings: list[AttackStringVotes]
     end_string_to_diff: dict[int, dict[AttackStringVotes, float]]
@@ -81,7 +80,7 @@ class ValueIteration:
 
     def build_trees(self) -> None:
         tree_config_path = os.path.join(self.cache_folder, "tree_paths.json")
-        
+
         tree_cfg: dict[str, list[int]] = {"0_tree.pkl": []}
         if os.path.exists(tree_config_path):
             with open(tree_config_path, "r") as f:
@@ -89,32 +88,45 @@ class ValueIteration:
         else:
             local_trees: dict[AttackStringVotes, dict[int, BaseNode | None]] = {}
             file_num = 0
-            
-            for index, entry in tqdm(enumerate(self.attack_strings), desc="Trees", total=len(self.attack_strings)):
-                trees = generate_tree(attack_string=entry.attack_string, alphas=entry.votes)
+
+            for index, entry in tqdm(
+                enumerate(self.attack_strings),
+                desc="Trees",
+                total=len(self.attack_strings),
+            ):
+                trees = generate_tree(
+                    attack_string=entry.attack_string, alphas=entry.votes
+                )
                 union_tree(trees)
                 local_trees[entry] = trees
                 tree_cfg[f"{file_num}_tree.pkl"].append(index)
                 if (index + 1) % self.tree_batching == 0:
-                    with open(os.path.join(self.cache_folder, f"{file_num}_tree.pkl"), "wb") as f:
+                    with open(
+                        os.path.join(self.cache_folder, f"{file_num}_tree.pkl"), "wb"
+                    ) as f:
                         pickle.dump(local_trees, f)
                     local_trees = {}
                     file_num += 1
                     tree_cfg[f"{file_num}_tree.pkl"] = []
             with open(tree_config_path, "w") as f:
                 json.dump(tree_cfg, f)
-        self.tree_config = {self.attack_strings[index]: os.path.join(self.cache_folder, path) for path, indices in tree_cfg.items() for index in indices}
+        self.tree_config = {
+            self.attack_strings[index]: os.path.join(self.cache_folder, path)
+            for path, indices in tree_cfg.items()
+            for index in indices
+        }
         self.loaded_trees: dict[AttackStringVotes, dict[int, BaseNode | None]] = {}
         gc.collect()
-    
-    def load_trees(self, attack_string: AttackStringVotes) -> dict[int, BaseNode | None]:
+
+    def load_trees(
+        self, attack_string: AttackStringVotes
+    ) -> dict[int, BaseNode | None]:
         if attack_string not in self.loaded_trees:
             print("Rotating trees")
             with open(self.tree_config[attack_string], "rb") as f:
                 self.loaded_trees = pickle.load(f)
-            
+
         return self.loaded_trees[attack_string]
-            
 
     def init_values(self) -> None:
         self.cache_file = os.path.join(self.cache_folder, "values.pkl")
@@ -137,7 +149,6 @@ class ValueIteration:
                 for base_entry in self.base_strings
                 for end in ["A", "H"]
             ]
-            
 
             self.iteration_num = 1
             self.end_string_to_diff = {
@@ -188,10 +199,12 @@ class ValueIteration:
             for attack_string, value in self.base_values[self.iteration_num].items()
         }
         diff_data = np.sort(np.array(list(true_diffs.values()), dtype=np.float64))
-        breakpoints: list[int] = optimal_slicing(diff_data, slices=self.diff_cluster_size)
+        breakpoints: list[int] = optimal_slicing(
+            diff_data, slices=self.diff_cluster_size
+        )
         mapping: dict[float, float] = {}
         for end, start in zip([len(diff_data)] + breakpoints[:-1], breakpoints):
-            assert start <= end # TODO: DELETE
+            assert start <= end  # TODO: DELETE
             val = np.average(diff_data[start:end])
             for ind in range(start, end):
                 mapping[diff_data[ind]] = val
@@ -202,7 +215,10 @@ class ValueIteration:
             ]
         self.values[self.iteration_num] = {}
         diffs = set(self.end_string_to_diff[self.iteration_num].values())
-        bar = tqdm(total=len(diffs) * len(self.attack_strings), desc=f"Iteration: {self.iteration_num}b")
+        bar = tqdm(
+            total=len(diffs) * len(self.attack_strings),
+            desc=f"Iteration: {self.iteration_num}b",
+        )
         for attack_string in self.attack_strings:
             for diff in diffs:
                 bar.update(1)
@@ -272,11 +288,11 @@ def main():
         dist_compression_size=8,
         diff_cluster_size=4,
     )
-    value_iteration.value_iterate(1)
-    #rand_as = value_iteration.attack_strings[10]
-    #print(f"{rand_as=}")
-    #print(value_iteration.values[3][min(value_iteration.values[3])][rand_as])
-    #print(value_iteration.values[14])
+    value_iteration.value_iterate(2)
+    # rand_as = value_iteration.attack_strings[10]
+    # print(f"{rand_as=}")
+    # print(value_iteration.values[3][min(value_iteration.values[3])][rand_as])
+    # print(value_iteration.values[14])
 
 
 if __name__ == "__main__":
