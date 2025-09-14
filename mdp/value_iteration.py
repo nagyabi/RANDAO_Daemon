@@ -1,20 +1,19 @@
+from collections import defaultdict
 from dataclasses import dataclass
 import gc
 import json
 import os
 import pickle
-import time
-from typing import Sequence
+from scipy.stats import binom
 
 import numpy as np
 from tqdm import tqdm
 from mdp.evaluate import evaluate
-from mdp.distribution import ApproximatedDistribution, binom_compressed, max_dists
+from mdp.distribution import ApproximatedDistribution, binom_compressed, compress_distribution, max_dists
 from mdp.utils import epoch_string, optimal_slicing
 from simulation.votes import VoteSimulator
 from tree.tree import generate_tree, reset_tree, union_tree
 from tree.utils import BaseNode
-import ruptures as rpt
 
 from utils import CACHE_FOLDER, get_cache_folder, read_depracated
 
@@ -31,6 +30,7 @@ class ValueIteration:
     end_string_to_diff: dict[int, dict[AttackStringVotes, float]]
     base_values: dict[int, dict[AttackStringVotes, float]]
     values: dict[int, dict[float, dict[AttackStringVotes, float]]]
+    diff_to_dist: dict[int, dict[float, ApproximatedDistribution]]
     iteration_num: int
 
     def __init__(
@@ -139,6 +139,7 @@ class ValueIteration:
                     self.end_string_to_diff,
                     self.base_values,
                     self.values,
+                    self.diff_to_dist,
                 ) = pickle.load(f)
         else:
             self.base_strings = self.sample_base_attack_string_prefixes(
@@ -160,6 +161,7 @@ class ValueIteration:
             self.values = {0: {0.0: {}}}
             for attack_string in self.attack_strings:
                 self.values[0][0.0][attack_string] = 0.0
+            self.diff_to_dist = {1: {0.0: binom_compressed(self.alpha, self.dist_compression_size)}}
         self.build_trees()
 
     def iteration(self) -> None:
@@ -182,11 +184,12 @@ class ValueIteration:
                 ]
                 pre = self.values[self.iteration_num - 1][diff_prev]
                 true_diff += pre[as_A] - pre[as_H]
+                
+                # + (32 - 1 - self.size_postfix) * self.alpha
                 base += (
                     pre[as_H]
                     + self.base_values[self.iteration_num - 1][base_string_e_plus_2]
                     + base_string_e_plus_2.attack_string.count("A")
-                    # + (32 - 1 - self.size_postfix) * self.alpha
                 )
 
             true_diffs[base_string_e_plus_1] = true_diff / len(self.base_strings)
@@ -215,18 +218,57 @@ class ValueIteration:
             ]
         self.values[self.iteration_num] = {}
         diffs = set(self.end_string_to_diff[self.iteration_num].values())
+        print("Diff distribution:")
+        stat = defaultdict(int)
+        for es, diff in self.end_string_to_diff[self.iteration_num].items():
+            stat[diff] += 1
+        for diff, value in stat.items():
+            print(f"{diff} => {value}")
+        
+        if self.iteration_num > 1:
+            N = 32 - 1 - self.size_postfix
+            binomial = binom.pmf(np.arange(N + 1), N, self.alpha)
+            self.diff_to_dist[self.iteration_num]
+            for diff in diffs:
+                value_to_prob: dict[float, float] = defaultdict(float)
+                for base_string_e_plus_2 in self.base_strings:
+                    value_to_prob[
+                        self.base_values[self.iteration_num - 1][base_string_e_plus_2]
+                        + base_string_e_plus_2.attack_string.count("A")
+                    ] += 1 / len(self.base_strings)
+                
+                new: dict[float, float] = defaultdict(float)
+                for v, prob in value_to_prob.items():
+                    for n_prob, val in [(1 - self.alpha, 0.0), (self.alpha, 1.0 + diff)]:
+                        new[v + val] += prob * n_prob
+                value_to_prob = new
+                new = defaultdict(float)
+                
+                for v1, p1 in value_to_prob.items():
+                    for v2, p2 in enumerate(binomial):
+                        new[v1 + v2] += p1 * p2
+                vals = sorted(list(new))
+                probs = [new[v] for v in vals]
+                assert np.isclose(np.sum(probs), 1) # sanity check
+                dist = compress_distribution(vals, self.dist_compression_size, inp_probs=probs)
+                self.diff_to_dist[self.iteration_num][diff] = ApproximatedDistribution(distribution=dist)
+
+                
+                
+                
+        
         bar = tqdm(
             total=len(diffs) * len(self.attack_strings),
             desc=f"Iteration: {self.iteration_num}b",
         )
+        
+        
         for attack_string in self.attack_strings:
             for diff in diffs:
                 bar.update(1)
                 if diff not in self.values[self.iteration_num]:
                     self.values[self.iteration_num][diff] = {}
-                base_dist = binom_compressed(
-                    alpha=self.alpha, size=self.dist_compression_size, diff=diff
-                )
+                base_dist = self.diff_to_dist[self.iteration_num][diff]
                 before, _ = attack_string.attack_string.split(".")
                 trees = self.load_trees(attack_string)
                 reset_tree(trees)
@@ -257,6 +299,8 @@ class ValueIteration:
                 else:
                     base_exp = base_dist.expected_value()
                     self.values[self.iteration_num][diff][attack_string] = base_exp
+        
+        
 
         self.iteration_num += 1
 
@@ -273,6 +317,7 @@ class ValueIteration:
                     self.end_string_to_diff,
                     self.base_values,
                     self.values,
+                    self.diff_to_dist,
                 ),
                 f,
             )

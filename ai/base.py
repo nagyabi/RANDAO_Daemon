@@ -5,7 +5,7 @@ from dataclasses import dataclass
 class Task(ABC):
     @abstractmethod
     def folder(self) -> str: ...
-    
+
     def classification(self) -> bool:
         return False
 
@@ -21,7 +21,7 @@ class DiffTask(Task):
 
     def folder(self) -> str:
         return f"diff_{self.num_of_categories}"
-    
+
     def classification(self) -> bool:
         return True
 

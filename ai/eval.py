@@ -63,6 +63,7 @@ def best_model_with_name(
         path=path,
     )
 
+
 def best_model(
     number_of_adv_validators: int,
     number_of_validators: int,
@@ -71,18 +72,20 @@ def best_model(
     model_names = os.listdir(MODEL_FOLDER)
     entries: list[ValLossModel | None] = []
     for model_name in model_names:
-        entries.append(best_model_with_name(
-            model_name,
-            number_of_adv_validators=number_of_adv_validators,
-            number_of_validators=number_of_validators,
-            variant=variant,
-        ))
-    
+        entries.append(
+            best_model_with_name(
+                model_name,
+                number_of_adv_validators=number_of_adv_validators,
+                number_of_validators=number_of_validators,
+                variant=variant,
+            )
+        )
+
     filtered = [entry for entry in entries if entry is not None]
     if not filtered:
         return None
     return min(filtered, key=lambda x: x.val_loss)
-    
+
 
 def load_model(
     path: str,
@@ -96,6 +99,7 @@ def load_model(
     model = Med1DNet(input_size, m).to(device)
     model.load_state_dict(torch.load(path, map_location=device))
     return model
+
 
 def evaluate(
     model_entry: ValLossModel,
@@ -126,8 +130,7 @@ def evaluate(
         batch_size=batch_size,
         shuffle=False,
     )
-    
-    
+
     # Eval loop
     total_loss = 0.0
     criterion = (
@@ -157,8 +160,8 @@ def evaluate(
 
 
 if __name__ == "__main__":
-    number_of_adv_validators=int(1_000_000 * 0.4301)
-    number_of_validators=1_000_000
+    number_of_adv_validators = int(1_000_000 * 0.4301)
+    number_of_validators = 1_000_000
     variant = ValueTask(0, "A")
     model_entry = best_model(
         number_of_adv_validators=number_of_adv_validators,
