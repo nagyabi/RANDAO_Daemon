@@ -120,8 +120,6 @@ def split_data(
     )
     with open(indexing_path, "w") as f:
         json.dump(index_data, f, indent=2)
-    
-    
 
     # Writing metadata
     now = datetime.now()
@@ -171,9 +169,11 @@ def split_data(
 
     diffs = set(end_string_to_diff[iteration].values())
     diff_to_idx = {diff: i for i, diff in enumerate(diffs)}
-    
+
     dist_path = os.path.join(dataset_folder, "dist.pkl")
-    dist_formatted = {diff_to_idx[diff]: dist for diff, dist in diff_to_dist[iteration].items()}
+    dist_formatted = {
+        diff_to_idx[diff]: dist for diff, dist in diff_to_dist[iteration].items()
+    }
     with open(dist_path, "wb") as f:
         pickle.dump(dist_formatted, f)
 
@@ -231,12 +231,12 @@ if __name__ == "__main__":
     split_data(
         dataset_name="second",
         size_postfix=15,
-        epoch_sample_size=1_000,
-        number_of_adv_validators=int(1_000_000 * 0.4301),
+        epoch_sample_size=4_000,
+        number_of_adv_validators=int(1_000_000 * 0.3),
         number_of_validators=1_000_000,
         dist_compression_size=8,
-        diff_cluster_size=2,
-        iteration=2,
+        diff_cluster_size=3,
+        iteration=10,
         train_weight=0.7,
         val_weight=0.2,
     )

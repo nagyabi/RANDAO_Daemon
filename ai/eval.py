@@ -47,9 +47,11 @@ def best_model_with_name(
         with open(metadata_path, "r") as f:
             metadata = json.load(f)
         if metadata["dataset_name"] != dataset_name:
-            print(f"Model named {model_name} was found, but not trained on {dataset_name}, instead on {metadata['dataset_name']}")
+            print(
+                f"Model named {model_name} was found, but not trained on {dataset_name}, instead on {metadata['dataset_name']}"
+            )
             return None
-    
+
     # Load metrics.json
     metrics_path = os.path.join(save_dir, "metrics.json")
     with open(metrics_path, "r") as f:
@@ -93,7 +95,7 @@ def best_model(
                 number_of_adv_validators=number_of_adv_validators,
                 number_of_validators=number_of_validators,
                 variant=variant,
-                dataset_name=dataset_name
+                dataset_name=dataset_name,
             )
         )
 
@@ -153,10 +155,10 @@ def evaluate(
     preds: list[float] = []
     gts: list[float] = []
     if variant.classification():
-        confusion_matrix = [[0] * variant.num_of_categories for _ in range(variant.num_of_categories)]
-    
-    
-    
+        confusion_matrix = [
+            [0] * variant.num_of_categories for _ in range(variant.num_of_categories)
+        ]
+
     total_loss = 0.0
     criterion = (
         torch.nn.CrossEntropyLoss()
@@ -175,12 +177,10 @@ def evaluate(
 
             loss = criterion(outputs, target)
             total_loss += loss.item()
-            
-            
-            
+
             if confusion_matrix is not None:
                 for out, exp in zip(outputs, target):
-                    
+
                     confusion_matrix[int(exp)][int(torch.argmax(out))] += 1
             else:
                 preds.extend([float(t) for t in outputs])
@@ -190,7 +190,6 @@ def evaluate(
                         print(f"{gt=}")
                         print(f"{pred=}")
                         print("".join(["A" if b == 1 else "H" for b in bin]))
-                        
 
     avg_loss = total_loss / len(loader.dataset)
 
@@ -198,20 +197,25 @@ def evaluate(
         print(f"Eval CrossEntropy Loss: {avg_loss:.4f}")
     else:
         print(f"Eval MSE: {avg_loss:.4f}")
-    
+
     if confusion_matrix is not None:
         print(confusion_matrix)
     else:
         plot_predictions(gts, preds)
 
-def plot_predictions(gt: list[float], pred: list[float], title="Predictions vs Ground Truth"):
+
+def plot_predictions(
+    gt: list[float], pred: list[float], title="Predictions vs Ground Truth"
+):
     """
     gt: array-like of ground truth values
     pred: array-like of predicted values
     """
-    plt.figure(figsize=(6,6))
-    plt.scatter(gt, pred, alpha=0.6, color='blue', label='Predictions')
-    plt.plot([min(gt), max(gt)], [min(gt), max(gt)], color='red', linestyle='--', label='y=x')
+    plt.figure(figsize=(6, 6))
+    plt.scatter(gt, pred, alpha=0.6, color="blue", label="Predictions")
+    plt.plot(
+        [min(gt), max(gt)], [min(gt), max(gt)], color="red", linestyle="--", label="y=x"
+    )
     plt.xlabel("Ground Truth")
     plt.ylabel("Predictions")
     plt.title(title)
@@ -221,10 +225,11 @@ def plot_predictions(gt: list[float], pred: list[float], title="Predictions vs G
 
 
 if __name__ == "__main__":
-    number_of_adv_validators = int(1_000_000 * 0.4301)
+    number_of_adv_validators = int(1_000_000 * 0.3)
     number_of_validators = 1_000_000
-    variant = BaseTask() # DiffTask(2)  # ValueTask(0, "A")
-    model_entry = best_model(
+    variant = ValueTask(2, "H")
+    model_entry = best_model_with_name(
+        model_name="laszlo",
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
         variant=variant,

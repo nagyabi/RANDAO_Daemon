@@ -80,8 +80,10 @@ def train(
         weights: dict[int, int] = defaultdict(int)
         for target in expected:
             weights[target] += 1
-        weight_tensor = torch.tensor([1 / weights[i] for i in sorted(weights)], dtype=torch.float32).to(device)
-        weight_tensor[0] * 2.5
+        weight_tensor = torch.tensor(
+            [1 / weights[i] for i in sorted(weights)], dtype=torch.float32
+        ).to(device)
+        weight_tensor[0] * 2.0
         criterion = nn.CrossEntropyLoss(weight=weight_tensor)
     else:
         criterion = nn.MSELoss()
@@ -186,15 +188,17 @@ def train(
 
 if __name__ == "__main__":
     # Example run
-    train(
-        model_name="classifier8",
-        number_of_adv_validators=int(1_000_000 * 0.4301),
-        number_of_validators=1_000_000,
-        dataset_name="second",
-        size_postfix=15,
-        variant=DiffTask(2),# BaseTask(), # ValueTask(0, "A"),  # or set an int for classification
-        batch_size=32,
-        lr=1e-4,
-        epochs=500,
-        save_every=5,
-    )
+    for diff in [0, 1, 2]:
+        for postf in ["A", "H"]:
+            train(
+                model_name="laszlo",
+                number_of_adv_validators=int(1_000_000 * 0.3),
+                number_of_validators=1_000_000,
+                dataset_name="second",
+                size_postfix=15,
+                variant=ValueTask(diff, postf),  # or set an int for classification
+                batch_size=32,
+                lr=1e-4,
+                epochs=500,
+                save_every=5,
+            )

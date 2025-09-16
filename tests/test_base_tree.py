@@ -39,6 +39,31 @@ same_alpha_non_rec_arguments = [
     ("AAAAAAAH.A", 0.09),
     ("AHHHHA.A", 0.499),
     ("AHH.A", 0.39),
+    (
+        "AAAAHHHAAAAHHHA.H",
+        [
+            0.297856,
+            0.302144,
+            0.304256,
+            0.300768,
+            0.296512,
+            0.29904,
+            0.301216,
+            0.298912,
+            0.29792,
+            0.301376,
+            0.304,
+            0.298208,
+            0.298112,
+            0.301248,
+            0.298816,
+        ],
+    ),
+    (
+        "AAAAHAH.H",
+        [0.299776, 0.301088, 0.300064, 0.302944, 0.29664, 0.302496, 0.299648],
+    ),
+    ("AAAAHHH.A", [0.301248, 0.298976, 0.297696, 0.30144, 0.301472, 0.298848, 0.3]),
 ]
 
 
@@ -69,6 +94,7 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
 
                 to_check.append(todos[index])
             for link in node.links:
+                assert all(act.slot <= link.node.slot for act in link.actions)
                 todos.append(
                     (
                         link.node,
@@ -119,10 +145,8 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
                 attack_string=new_before + "." + after,
             )
 
-            try:
-                transformer.append(actions)
-            except Exception as e:
-                raise e
+            transformer.append(actions)
+
             max_slot = max(*[act.slot for act in actions], Slot(32 - 1, 1))
 
             while engine.slot <= max_slot:

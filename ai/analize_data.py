@@ -13,7 +13,7 @@ dataloader = get_base_dataloader(
     # diff=1,
     # after="H",
     batch_size=32,
-    classification=True
+    classification=True,
 )
 
 for _, _, val in tqdm(dataloader):

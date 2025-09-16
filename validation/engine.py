@@ -66,6 +66,8 @@ class Engine:
         while head in slot_to_desc:
             votes = [(desc, slot_to_acc_votes[desc]) for desc in slot_to_desc[head]]
             best = max(votes, key=lambda x: x[1].low)
+            if not all([vote < best[1] for slot, vote in votes if slot != best[0]]):
+                pass
             assert all([vote < best[1] for slot, vote in votes if slot != best[0]])
             head = best[0]
 
@@ -221,15 +223,13 @@ class ActionTransformer:
 
     def append(self, actions: list[ActionSlot]) -> None:
         self.todo_actions.extend(actions)
-        try:
-            assert all(
-                [
-                    act1.slot <= act2.slot
-                    for act1, act2 in zip(self.todo_actions[:-1], self.todo_actions[1:])
-                ]
-            )
-        except Exception as e:
-            raise e
+
+        assert all(
+            [
+                act1.slot <= act2.slot
+                for act1, act2 in zip(self.todo_actions[:-1], self.todo_actions[1:])
+            ]
+        )
 
     def progress(self) -> tuple[list[ProposeBlock], list[Vote]]:
         self.handled_honest_actions = False

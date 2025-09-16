@@ -26,7 +26,7 @@ class DiffTask(Task):
         return True
 
 
-@dataclass
+@dataclass(frozen=True)
 class ValueTask(Task):
     diff: int
     after: str
