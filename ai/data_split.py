@@ -5,6 +5,7 @@ import pickle
 import random
 from typing import Any
 
+from mdp.distribution import ApproximatedDistribution
 from mdp.value_iteration import AttackStringVotes
 from utils import (
     CACHE_FOLDER,
@@ -41,6 +42,7 @@ def split_data(
     if cache_folder is None:
         print("No value iteration found")
         return
+    print(f"Got cache folder: {cache_folder}")
     parent, fold = os.path.split(cache_folder)
     cache_index = os.path.join(parent, "cache_index.json")
     commits: list[str]
@@ -55,6 +57,7 @@ def split_data(
     end_string_to_diff: dict[int, dict[AttackStringVotes, float]]
     base_values: dict[int, dict[AttackStringVotes, float]]
     values: dict[int, dict[float, dict[AttackStringVotes, float]]]
+    diff_to_dist: dict[int, dict[float, ApproximatedDistribution]]
 
     with open(values_path, "rb") as f:
         (
@@ -64,6 +67,7 @@ def split_data(
             end_string_to_diff,
             base_values,
             values,
+            diff_to_dist,
         ) = pickle.load(f)
 
     if iteration not in values:
@@ -116,6 +120,8 @@ def split_data(
     )
     with open(indexing_path, "w") as f:
         json.dump(index_data, f, indent=2)
+    
+    
 
     # Writing metadata
     now = datetime.now()
@@ -165,6 +171,11 @@ def split_data(
 
     diffs = set(end_string_to_diff[iteration].values())
     diff_to_idx = {diff: i for i, diff in enumerate(diffs)}
+    
+    dist_path = os.path.join(dataset_folder, "dist.pkl")
+    dist_formatted = {diff_to_idx[diff]: dist for diff, dist in diff_to_dist[iteration].items()}
+    with open(dist_path, "wb") as f:
+        pickle.dump(dist_formatted, f)
 
     def diff_to_json(base_string: AttackStringVotes):
         value = diff_to_idx[end_string_to_diff[iteration][base_string]]
@@ -218,14 +229,14 @@ def split_data(
 
 if __name__ == "__main__":
     split_data(
-        dataset_name="first",
+        dataset_name="second",
         size_postfix=15,
         epoch_sample_size=1_000,
         number_of_adv_validators=int(1_000_000 * 0.4301),
         number_of_validators=1_000_000,
         dist_compression_size=8,
-        diff_cluster_size=4,
+        diff_cluster_size=2,
         iteration=2,
-        train_weight=0.6,
+        train_weight=0.7,
         val_weight=0.2,
     )

@@ -8,11 +8,12 @@ values: list[float] = []
 dataloader = get_base_dataloader(
     number_of_adv_validators=int(1_000_000 * 0.4301),
     number_of_validators=1_000_000,
-    task="val",
-    name="first",
+    task="train",
+    name="second",
     # diff=1,
     # after="H",
     batch_size=32,
+    classification=True
 )
 
 for _, _, val in tqdm(dataloader):

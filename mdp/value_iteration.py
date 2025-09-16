@@ -4,6 +4,7 @@ import gc
 import json
 import os
 import pickle
+from matplotlib import pyplot as plt
 from scipy.stats import binom
 
 import numpy as np
@@ -218,6 +219,8 @@ class ValueIteration:
             ]
         self.values[self.iteration_num] = {}
         diffs = set(self.end_string_to_diff[self.iteration_num].values())
+        #plt.hist(self.end_string_to_diff[self.iteration_num].values())
+        #plt.show()
         print("Diff distribution:")
         stat = defaultdict(int)
         for es, diff in self.end_string_to_diff[self.iteration_num].items():
@@ -228,7 +231,7 @@ class ValueIteration:
         if self.iteration_num > 1:
             N = 32 - 1 - self.size_postfix
             binomial = binom.pmf(np.arange(N + 1), N, self.alpha)
-            self.diff_to_dist[self.iteration_num]
+            self.diff_to_dist[self.iteration_num] = {}
             for diff in diffs:
                 value_to_prob: dict[float, float] = defaultdict(float)
                 for base_string_e_plus_2 in self.base_strings:
@@ -331,9 +334,9 @@ def main():
         number_of_adv_validators=int(1_000_000 * 0.4301),
         number_of_validators=1_000_000,
         dist_compression_size=8,
-        diff_cluster_size=4,
+        diff_cluster_size=10,
     )
-    value_iteration.value_iterate(2)
+    value_iteration.value_iterate(3)
     # rand_as = value_iteration.attack_strings[10]
     # print(f"{rand_as=}")
     # print(value_iteration.values[3][min(value_iteration.values[3])][rand_as])

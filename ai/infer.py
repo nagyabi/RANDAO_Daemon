@@ -12,7 +12,7 @@ from mdp.value_iteration import AttackStringVotes
 from simulation.votes import VoteSimulator
 from tree.tree import generate_tree, reset_tree, union_tree
 from tree.utils import BaseNode, EvalEntry
-from utils import CACHE_FOLDER, get_cache_folder, read_depracated
+from utils import CACHE_FOLDER, DATASET_FOLDER, get_cache_folder, read_depracated
 
 
 def experiment():
@@ -48,6 +48,7 @@ def experiment():
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
         variant=BaseTask(),
+        dataset_name="second",
     )
     model_base = load_model(
         path=base_entry.path,
@@ -65,35 +66,12 @@ def experiment():
     epoch_e_plus_one = epoch_string(alpha)
     votes_e_plus_one = votes()
 
-    # hacky way to extract smallest
-    folder = os.path.join(
-        CACHE_FOLDER,
-        "value_iteration",
-        f"adv={number_of_adv_validators},"
-        f"all={number_of_validators},"
-        f"size={15},"
-        f"sample={1_000},"
-        f"distsize={dist_len},"
-        f"clusters={4}",
-    )
-    cache_folder = get_cache_folder(read_depracated(), folder)
-    cache_file = os.path.join(cache_folder, "values.pkl")
-    end_string_to_diff: dict[int, dict[AttackStringVotes, float]]
-    with open(cache_file, "rb") as f:
-        (
-            _,
-            _,
-            _,
-            end_string_to_diff,
-            _,
-            _,
-        ) = pickle.load(f)
-    min_diff = min([v for entry in end_string_to_diff.values() for v in entry.values()])
-    base_dist = binom_compressed(alpha, dist_len, diff=min_diff)
+    dist_path = os.path.join(DATASET_FOLDER, f"adv={number_of_adv_validators},all={number_of_validators}", "second", "dist.pkl")
+    with open(dist_path, "rb") as f:
+        all_dist = pickle.load(f)
+    base_dist = all_dist[0]
     
-    def sacrifice(printer: str) -> int:
-        assert len(printer) >= l_bef
-        return sum([a == "A" and p == "N" for a, p in zip(before, printer)])
+    
 
     def eval_data(data: EvalEntry[ApproximatedDistribution]) -> float:
         if not data.distributions:
@@ -118,6 +96,9 @@ def experiment():
         min_slot = min([slot for slot, tree in trees.items() if tree is not None])
         before, after = attack_string.split(".")
         l_bef = len(before)
+        def sacrifice(printer: str) -> int:
+            assert len(printer) >= l_bef
+            return sum([a == "A" and p == "N" for a, p in zip(before, printer)])
         slot_0 = 32 - l_bef
         general_prefix = "C" * (min_slot - slot_0)
 
@@ -150,7 +131,7 @@ def experiment():
             if len(bin_arr):
                 predicted = model_base(bin_arr, votes_arr)
                 for pred, new_knowledge in zip(predicted, needs_knowledge):
-                    val = knowledge[new_knowledge][0].count("C")
+                    val = knowledge[new_knowledge][0].count("A")
                     
                 
                     evaled_knowledge[new_knowledge] = ApproximatedDistribution(np.array([val + float(pred)] * dist_len, dtype=np.float64))

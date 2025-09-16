@@ -1,3 +1,4 @@
+from collections import defaultdict
 from datetime import datetime
 import torch
 import torch.nn as nn
@@ -72,10 +73,21 @@ def train(
     model = Med1DNet(input_size=size_postfix, m=m).to(device)
 
     # Loss
-    criterion = nn.CrossEntropyLoss() if classification else nn.MSELoss()
+    if classification:
+        expected: list[int] = []
+        for _, _, target in train_loader:
+            expected.extend([int(t) for t in target])
+        weights: dict[int, int] = defaultdict(int)
+        for target in expected:
+            weights[target] += 1
+        weight_tensor = torch.tensor([1 / weights[i] for i in sorted(weights)], dtype=torch.float32).to(device)
+        weight_tensor[0] * 2.5
+        criterion = nn.CrossEntropyLoss(weight=weight_tensor)
+    else:
+        criterion = nn.MSELoss()
 
     # Optimizer
-    optimizer = optim.Adam(model.parameters(), lr=lr)
+    optimizer = optim.AdamW(model.parameters(), lr=lr)
 
     # Metrics storage
     history = {"train_loss": [], "val_loss": [], "val_mse": []}
@@ -164,7 +176,7 @@ def train(
         "all": number_of_validators,
         "size": size_postfix,
         "dataset_name": dataset_name,
-        "name": dataset_name,
+        "name": model_name,
         "commit": get_current_commit(),
         "time": formatted,
     }
@@ -175,14 +187,14 @@ def train(
 if __name__ == "__main__":
     # Example run
     train(
-        model_name="palko",
+        model_name="classifier8",
         number_of_adv_validators=int(1_000_000 * 0.4301),
         number_of_validators=1_000_000,
-        dataset_name="first",
+        dataset_name="second",
         size_postfix=15,
-        variant=ValueTask(0, "A"),  # or set an int for classification
+        variant=DiffTask(2),# BaseTask(), # ValueTask(0, "A"),  # or set an int for classification
         batch_size=32,
         lr=1e-4,
-        epochs=1000,
+        epochs=500,
         save_every=5,
     )
