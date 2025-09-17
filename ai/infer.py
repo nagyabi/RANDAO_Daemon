@@ -9,11 +9,12 @@ from ai.eval import best_model, best_model_with_name, load_model
 from mdp.distribution import ApproximatedDistribution, max_dists
 from mdp.evaluate import evaluate
 from mdp.utils import all_known, epoch_string
+from simulation.action_transformer import ActionTransformer
 from simulation.votes import VoteSimulator
 from tree.tree import generate_tree, reset_tree, union_tree
 from tree.utils import BaseNode, EvalEntry, Slot
 from utils import DATASET_FOLDER
-from validation.engine import ActionTransformer, Engine
+from simulation.engine import Engine
 
 
 def experiment(

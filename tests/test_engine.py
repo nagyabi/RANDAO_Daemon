@@ -1,7 +1,7 @@
 from frozendict import frozendict
 import pytest
 from tree.utils import Slot, VoteInterval
-from validation.engine import Block, Engine, ProposeBlock, Vote
+from simulation.engine import Block, Engine, ProposeBlock, Vote
 
 
 arguments = [

@@ -1,9 +1,10 @@
 from frozendict import frozendict
 import pytest
 
+from simulation.action_transformer import ActionTransformer
 from tree.tree import generate_tree, union_tree
-from tree.utils import ActionSlot, ActionType, BaseNode, Slot
-from validation.engine import ActionTransformer, Engine, ProposeBlock, Vote
+from tree.utils import ActionSlot, BaseNode, Slot
+from simulation.engine import Engine
 
 
 same_alpha_non_rec_arguments = [
