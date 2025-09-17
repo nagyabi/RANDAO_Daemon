@@ -160,8 +160,9 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
                 except Exception as e:
                     raise e
             # assert engine.slot == Slot(slot_0 + len(whole) - 1, phase=0)
-            real_head = engine.head()
-            head = real_head
+            real_heads = engine.head()
+            assert len(real_heads) == 1
+            head = real_heads[0]
             canonicals: list[int] = []
             while head != engine.base_head_slot:
                 canonicals.append(head)

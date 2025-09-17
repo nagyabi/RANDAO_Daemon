@@ -80,7 +80,7 @@ def test_evaluate(attack_string: str, alphas: list[float]):
         return distr.max_const(data.const_min).expected_value()
 
     measurements: list[int] = []
-    for i in range(50000):
+    for i in range(70000):
         generator = np.random.default_rng(seed=i)
         tree = trees[min_slot]
         # slot = min_slot

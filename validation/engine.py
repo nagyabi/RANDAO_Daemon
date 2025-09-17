@@ -45,7 +45,7 @@ class Engine:
     blocks: frozendict[int, Block]
     remaining_votes: frozendict[int, float]
 
-    def head(self) -> int:
+    def head(self) -> list[int]:
         slot_to_acc_votes: dict[int, VoteInterval] = {}
         for slot in sorted(list(self.blocks)):
 
@@ -62,16 +62,21 @@ class Engine:
         for block in self.blocks.values():
             slot_to_desc[block.parent_slot].append(block.slot)
 
-        head = self.base_head_slot
-        while head in slot_to_desc:
-            votes = [(desc, slot_to_acc_votes[desc]) for desc in slot_to_desc[head]]
-            best = max(votes, key=lambda x: x[1].low)
-            if not all([vote < best[1] for slot, vote in votes if slot != best[0]]):
-                pass
-            assert all([vote < best[1] for slot, vote in votes if slot != best[0]])
-            head = best[0]
+        heads = [self.base_head_slot]
+        head_idx = 0
+        while head_idx < len(heads):
+            if heads[head_idx] in slot_to_desc:
+                votes = [
+                    (desc, slot_to_acc_votes[desc])
+                    for desc in slot_to_desc[heads[head_idx]]
+                ]
+                best = max(votes, key=lambda x: x[1].low)
+                heads.extend([slot for slot, vote in votes if not (vote < best[1])])
+            head_idx += 1
 
-        return head
+        heads = [head for head in heads if head not in slot_to_desc]
+        assert len(heads) >= 1
+        return heads
 
     def progress(self, proposed: list[ProposeBlock], votes: list[Vote]) -> "Engine":
         new_blocks = dict(self.blocks)
@@ -81,10 +86,13 @@ class Engine:
             if self.slot_to_owner[self.slot.num] == "H":
                 assert not proposed
                 assert not votes
-                head = self.head()
+                heads = self.head()
+                assert (
+                    len(heads) == 1
+                ), f"At sphase 0 of honest slot ({self.slot}), the head should be unambigous, instead got {heads}"
                 new_blocks[self.slot.num] = Block(
                     slot=self.slot.num,
-                    parent_slot=head,
+                    parent_slot=heads[0],
                     votes=VoteInterval(0.0, 0.0),
                     on_time=True,
                 )
@@ -130,15 +138,12 @@ class Engine:
                 blocks=frozendict(new_blocks),
                 remaining_votes=frozendict(new_remaining_votes),
             )
-            adv_head = advance.head()
-            head = self.head()
-            # assert (
-            #    adv_head == head
-            # )  # whether getting the new votes or not, it should not influence current voting
-
-            if head != self.base_head_slot:
-
-                if head == adv_head:
+            adv_heads = advance.head()
+            heads = self.head()
+            all_heads = set(heads).union(adv_heads)
+            if len(all_heads) == 1:
+                head = list(all_heads)[0]
+                if head != self.base_head_slot:
                     new_blocks[head] = Block(
                         slot=new_blocks[head].slot,
                         parent_slot=new_blocks[head].parent_slot,
@@ -147,12 +152,13 @@ class Engine:
                         - self.slot_to_alphas[self.slot.num],
                         on_time=new_blocks[head].on_time,
                     )
-                else:
-                    for h in [head, adv_head]:
-                        new_blocks[h] = Block(
-                            slot=new_blocks[h].slot,
-                            parent_slot=new_blocks[h].parent_slot,
-                            votes=new_blocks[h].votes
+            else:
+                for head in all_heads:
+                    if head != self.base_head_slot:
+                        new_blocks[head] = Block(
+                            slot=new_blocks[head].slot,
+                            parent_slot=new_blocks[head].parent_slot,
+                            votes=new_blocks[head].votes
                             + VoteInterval(0.0, 1 - self.slot_to_alphas[self.slot.num]),
                             on_time=new_blocks[head].on_time,
                         )

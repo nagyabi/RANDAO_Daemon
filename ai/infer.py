@@ -196,8 +196,11 @@ def experiment(
                     ]
                     add = value_model(bin_e_plus_one, tensor_votes_e_plus_one)
                     evaled_knowledge[new_knowledge] = ApproximatedDistribution(
-                        np.array([val] * dist_len, dtype=np.float64)
-                    )  # + float(pred) + float(add)
+                        np.array(
+                            [val + float(pred) + float(add)] * dist_len,
+                            dtype=np.float64,
+                        )
+                    )  #
 
             def dists(state: str):
                 return (
@@ -243,7 +246,9 @@ def experiment(
             propose_actions, vote_actions = transformer.progress()
             engine = engine.progress(propose_actions, vote_actions)
 
-        head = engine.head()
+        heads = engine.head()
+        assert len(heads) == 1
+        head = heads[0]
         canonicals: set[int] = set()
         while head != min_slot - 1:
             canonicals.add(head)
