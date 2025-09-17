@@ -1,5 +1,7 @@
 from dataclasses import dataclass
+from typing import Any, Collection
 from matplotlib import pyplot as plt
+import numpy as np
 import torch
 from torch.utils.data import DataLoader
 import json
@@ -8,7 +10,12 @@ from tqdm import tqdm
 from ai.base import BaseTask, DiffTask, Task, ValueTask
 from ai.data_load import get_dataloader
 from ai.model import Med1DNet
-from utils import MODEL_FOLDER  # assumes model + dataset in model.py
+from ai.train import eval_data
+from utils import (
+    MODEL_FOLDER,
+    get_commit_and_parents,
+    read_depracated,
+)  # assumes model + dataset in model.py
 
 
 @dataclass
@@ -17,6 +24,7 @@ class ValLossModel:
     epoch: int
     train_loss: float
     val_loss: float
+    val_hunter: float
     path: str
 
 
@@ -25,10 +33,9 @@ def best_model_with_name(
     number_of_adv_validators: int,
     number_of_validators: int,
     variant: Task,
-    dataset_name: str,
+    dataset_name: str | None,
+    depracated_commits: Collection[str],
 ) -> ValLossModel | None:
-    # device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
     save_dir = os.path.join(
         MODEL_FOLDER,
         model_name,
@@ -39,43 +46,47 @@ def best_model_with_name(
         print(f"Model named {model_name} does not exists")
         return None
 
+    metadata_path = os.path.join(save_dir, "metadata.json")
+    if not os.path.exists(metadata_path):
+        print(f"For model {model_name}, no metadata was found")
+        return None
+    with open(metadata_path, "r") as f:
+        metadata = json.load(f)
+
     if dataset_name is not None:
-        metadata_path = os.path.join(save_dir, "metadata.json")
-        if not os.path.exists(metadata_path):
-            print(f"For model {model_name}, no metadata was found")
-            return None
-        with open(metadata_path, "r") as f:
-            metadata = json.load(f)
+
         if metadata["dataset_name"] != dataset_name:
             print(
                 f"Model named {model_name} was found, but not trained on {dataset_name}, instead on {metadata['dataset_name']}"
             )
             return None
+    commit: str = metadata["commit"]
+    if commit in depracated_commits:
+        print(f"Model {model_name} is depracated")
+        return None
 
     # Load metrics.json
     metrics_path = os.path.join(save_dir, "metrics.json")
     with open(metrics_path, "r") as f:
-        metrics = json.load(f)
+        metrics: dict[str, dict[int, Any]] = json.load(f)
 
     # Find best epoch (lowest val_loss)
-    val_losses: list[float] = metrics["val_loss"]
-    epoch_to_val_loss = {i: loss for i, loss in enumerate(val_losses, start=1)}
-    train_losses: list[float] = metrics["train_loss"]
-    epoch_to_train_loss = {i: loss for i, loss in enumerate(train_losses, start=1)}
+    val_losses: dict[int, float] = metrics["val_loss"]
+    train_losses: dict[int, float] = metrics["train_loss"]
+
     model_files = os.listdir(save_dir)
     epoch_to_filename = {
         int(file.split("model_epoch")[1].split(".")[0]): os.path.join(save_dir, file)
         for file in model_files
         if file.endswith(".pt")
     }
-    best_epoch, path = min(
-        epoch_to_filename.items(), key=lambda x: epoch_to_val_loss[x[0]]
-    )
+    best_epoch, path = min(epoch_to_filename.items(), key=lambda x: val_losses[x[0]])
     return ValLossModel(
         name=model_name,
         epoch=best_epoch,
-        train_loss=epoch_to_train_loss[best_epoch],
-        val_loss=epoch_to_val_loss[best_epoch],
+        train_loss=train_losses[best_epoch],
+        val_loss=val_losses[best_epoch],
+        val_hunter=metrics["val_hunter"][best_epoch],
         path=path,
     )
 
@@ -84,6 +95,7 @@ def best_model(
     number_of_adv_validators: int,
     number_of_validators: int,
     variant: Task,
+    deprecated_commits: Collection[str],
     dataset_name: str | None = None,
 ) -> ValLossModel | None:
     model_names = os.listdir(MODEL_FOLDER)
@@ -96,13 +108,14 @@ def best_model(
                 number_of_validators=number_of_validators,
                 variant=variant,
                 dataset_name=dataset_name,
+                depracated_commits=deprecated_commits,
             )
         )
 
     filtered = [entry for entry in entries if entry is not None]
     if not filtered:
         return None
-    return min(filtered, key=lambda x: x.val_loss)
+    return max(filtered, key=lambda x: x.val_hunter)
 
 
 def load_model(
@@ -130,7 +143,9 @@ def evaluate(
     task: str = "test",
 ):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print(f"Best epoch: {model_entry.epoch}, ValLoss={model_entry.val_loss:.4f}")
+    print(
+        f"Best epoch: {model_entry.epoch}, ValLoss={model_entry.val_loss:.4f} Hunter={model_entry.val_hunter:.4f}"
+    )
 
     # Load model
     m = None
@@ -151,13 +166,8 @@ def evaluate(
     )
 
     # Eval loop
-    confusion_matrix = None
     preds: list[float] = []
     gts: list[float] = []
-    if variant.classification():
-        confusion_matrix = [
-            [0] * variant.num_of_categories for _ in range(variant.num_of_categories)
-        ]
 
     total_loss = 0.0
     criterion = (
@@ -178,29 +188,22 @@ def evaluate(
             loss = criterion(outputs, target)
             total_loss += loss.item()
 
-            if confusion_matrix is not None:
-                for out, exp in zip(outputs, target):
-
-                    confusion_matrix[int(exp)][int(torch.argmax(out))] += 1
+            if variant.classification():
+                gts.extend(int(v) for v in target)
+                preds.extend(int(torch.argmax(v)) for v in outputs)
             else:
                 preds.extend([float(t) for t in outputs])
                 gts.extend([float(t) for t in target])
-                for gt, pred, bin, vote in zip(target, outputs, bin_array, vote_array):
-                    if abs(gt - pred) > 1.2:
-                        print(f"{gt=}")
-                        print(f"{pred=}")
-                        print("".join(["A" if b == 1 else "H" for b in bin]))
 
     avg_loss = total_loss / len(loader.dataset)
+    evaled = eval_data(gts, preds)
 
     if variant.classification:
         print(f"Eval CrossEntropy Loss: {avg_loss:.4f}")
+        for row in evaled["confusion_matrix"]:
+            print(" ".join([str(r) for r in row]))
     else:
         print(f"Eval MSE: {avg_loss:.4f}")
-
-    if confusion_matrix is not None:
-        print(confusion_matrix)
-    else:
         plot_predictions(gts, preds)
 
 
@@ -228,12 +231,16 @@ if __name__ == "__main__":
     number_of_adv_validators = int(1_000_000 * 0.3)
     number_of_validators = 1_000_000
     variant = ValueTask(2, "H")
+    deprecated_commits = get_commit_and_parents(
+        read_depracated(),
+    )
     model_entry = best_model_with_name(
         model_name="laszlo",
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
         variant=variant,
         dataset_name="second",
+        depracated_commits=deprecated_commits,
     )
     print(f"{model_entry=}")
     print()

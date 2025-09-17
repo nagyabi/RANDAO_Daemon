@@ -1,15 +1,42 @@
 from collections import defaultdict
 from datetime import datetime
+from numbers import Real
+from typing import Any, Sequence
+import numpy as np
 import torch
 import torch.nn as nn
 import torch.optim as optim
 from tqdm import tqdm
 import json
 import os
-from ai.base import BaseTask, DiffTask, Task, ValueTask
-from ai.model import Bigger1DNet, Med1DNet, Small1DNet
-from ai.data_load import get_base_dataloader, get_dataloader, get_value_dataset_loader
+from ai.base import DiffTask, Task, ValueTask
+from ai.model import Med1DNet
+from ai.data_load import get_dataloader
 from utils import MODEL_FOLDER, get_current_commit
+
+
+def eval_data(
+    gts: Sequence[Real], preds: Sequence[Real], variant: Task
+) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    if isinstance(variant, DiffTask):
+        confusion_matrix = np.zeros(
+            shape=(variant.num_of_categories, variant.num_of_categories), dtype=np.int32
+        )
+        for gt, pred in zip(gts, preds):
+            confusion_matrix[int(gt), int(pred)] += 1
+        result["confusion_matrix"] = confusion_matrix.tolist()
+        hunter = 0.0
+        for cl in range(variant.num_of_categories):
+            hunter += confusion_matrix[cl, cl] / (
+                np.sum(confusion_matrix[cl, :]) + 1e-6
+            )
+        result["val_hunter"] = hunter / variant.num_of_categories
+    else:
+        data: list[tuple[float, float]] = []
+        for gt, pred in zip(gts, preds):
+            data.append((float(gt), float(pred)))
+        result["points"] = data
 
 
 def train(
@@ -92,7 +119,7 @@ def train(
     optimizer = optim.AdamW(model.parameters(), lr=lr)
 
     # Metrics storage
-    history = {"train_loss": [], "val_loss": [], "val_mse": []}
+    history = {"train_loss": {}, "val_loss": {}}
 
     os.makedirs(save_dir, exist_ok=True)
 
@@ -119,13 +146,15 @@ def train(
             running_loss += loss.item() * bin_array.size(0)
 
         epoch_train_loss = running_loss / len(train_loader.dataset)
-        history["train_loss"].append(epoch_train_loss)
+        history["train_loss"][epoch] = epoch_train_loss
 
         # Validation
         model.eval()
         val_loss = 0.0
-        val_mse = 0.0
+
         with torch.no_grad():
+            gts: list[Real] = []
+            preds: list[Real] = []
             for bin_array, vote_array, target in tqdm(
                 val_loader, desc=f"Epoch {epoch}/{epochs} [Val]"
             ):
@@ -138,24 +167,27 @@ def train(
 
                 loss = criterion(outputs, target)
                 val_loss += loss.item() * bin_array.size(0)
-
-                if not classification:
-                    mse = nn.functional.mse_loss(outputs, target, reduction="sum")
-                    val_mse += mse.item()
+                if variant.classification():
+                    gts.extend(int(v) for v in target)
+                    preds.extend(int(torch.argmax(v)) for v in outputs)
+                else:
+                    gts.extend(float(v) for v in target)
+                    preds.extend(float(v) for v in outputs)
 
         epoch_val_loss = val_loss / len(val_loader.dataset)
-        history["val_loss"].append(epoch_val_loss)
+        history["val_loss"][epoch] = epoch_val_loss
+        evaled = eval_data(gts, preds, variant)
+        if "val_hunter" not in evaled:
+            evaled["val_hunter"] = -epoch_val_loss
 
-        if not classification:
-            epoch_val_mse = val_mse / len(val_loader.dataset)
-            history["val_mse"].append(epoch_val_mse)
-            print(
-                f"Epoch {epoch}: TrainLoss={epoch_train_loss:.4f}, ValLoss={epoch_val_loss:.4f}, ValMSE={epoch_val_mse:.4f}"
-            )
-        else:
-            print(
-                f"Epoch {epoch}: TrainLoss={epoch_train_loss:.4f}, ValLoss={epoch_val_loss:.4f}"
-            )
+        for kpi, value in evaled.items():
+            if kpi not in history:
+                history[kpi] = {}
+            history[kpi][epoch] = value
+
+        print(
+            f"Epoch {epoch}: TrainLoss={epoch_train_loss:.4f}, ValLoss={epoch_val_loss:.4f}"
+        )
 
         # Save model
         if epoch % save_every == 0:
