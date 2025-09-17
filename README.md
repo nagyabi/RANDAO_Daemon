@@ -1,3 +1,3 @@
 # RANDAO Daemon
 
-![RANDAO Daemon](./images/randao-daemon.png)
+![RANDAO Daemon](./images/randao_daemon.png)
