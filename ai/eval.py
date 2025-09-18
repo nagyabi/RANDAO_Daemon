@@ -43,12 +43,12 @@ def best_model_with_name(
         variant.folder(),
     )
     if not os.path.exists(save_dir):
-        print(f"Model named {model_name} does not exists")
+        # print(f"Model named {model_name} does not exists")
         return None
 
     metadata_path = os.path.join(save_dir, "metadata.json")
     if not os.path.exists(metadata_path):
-        print(f"For model {model_name}, no metadata was found")
+        # print(f"For model {model_name}, no metadata was found")
         return None
     with open(metadata_path, "r") as f:
         metadata = json.load(f)
@@ -56,13 +56,13 @@ def best_model_with_name(
     if dataset_name is not None:
 
         if metadata["dataset_name"] != dataset_name:
-            print(
-                f"Model named {model_name} was found, but not trained on {dataset_name}, instead on {metadata['dataset_name']}"
-            )
+            # print(
+            #     f"Model named {model_name} was found, but not trained on {dataset_name}, instead on {metadata['dataset_name']}"
+            # )
             return None
     commit: str = metadata["commit"]
     if commit in depracated_commits:
-        print(f"Model {model_name} is depracated")
+        # print(f"Model {model_name} is depracated")
         return None
 
     # Load metrics.json
@@ -71,8 +71,12 @@ def best_model_with_name(
         metrics: dict[str, dict[int, Any]] = json.load(f)
 
     # Find best epoch (lowest val_loss)
-    val_losses: dict[int, float] = metrics["val_loss"]
-    train_losses: dict[int, float] = metrics["train_loss"]
+    val_losses: dict[int, float] = {
+        int(epoch): value for epoch, value in metrics["val_loss"].items()
+    }
+    train_losses: dict[int, float] = {
+        int(epoch): value for epoch, value in metrics["train_loss"].items()
+    }
 
     model_files = os.listdir(save_dir)
     epoch_to_filename = {
@@ -86,7 +90,7 @@ def best_model_with_name(
         epoch=best_epoch,
         train_loss=train_losses[best_epoch],
         val_loss=val_losses[best_epoch],
-        val_hunter=metrics["val_hunter"][best_epoch],
+        val_hunter=metrics["val_hunter"][str(best_epoch)],
         path=path,
     )
 
@@ -95,7 +99,7 @@ def best_model(
     number_of_adv_validators: int,
     number_of_validators: int,
     variant: Task,
-    deprecated_commits: Collection[str],
+    depracated_commits: Collection[str],
     dataset_name: str | None = None,
 ) -> ValLossModel | None:
     model_names = os.listdir(MODEL_FOLDER)
@@ -108,7 +112,7 @@ def best_model(
                 number_of_validators=number_of_validators,
                 variant=variant,
                 dataset_name=dataset_name,
-                depracated_commits=deprecated_commits,
+                depracated_commits=depracated_commits,
             )
         )
 
@@ -196,9 +200,9 @@ def evaluate(
                 gts.extend([float(t) for t in target])
 
     avg_loss = total_loss / len(loader.dataset)
-    evaled = eval_data(gts, preds)
+    evaled = eval_data(gts, preds, variant)
 
-    if variant.classification:
+    if variant.classification():
         print(f"Eval CrossEntropy Loss: {avg_loss:.4f}")
         for row in evaled["confusion_matrix"]:
             print(" ".join([str(r) for r in row]))
@@ -228,18 +232,18 @@ def plot_predictions(
 
 
 if __name__ == "__main__":
-    number_of_adv_validators = int(1_000_000 * 0.3)
+    number_of_adv_validators = int(1_000_000 * 0.05)
     number_of_validators = 1_000_000
-    variant = ValueTask(2, "H")
+    variant = BaseTask()  # ValueTask(2, "H")
     deprecated_commits = get_commit_and_parents(
         read_depracated(),
     )
-    model_entry = best_model_with_name(
-        model_name="laszlo",
+    model_entry = best_model(
+        # model_name="laszlo",
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
         variant=variant,
-        dataset_name="second",
+        dataset_name="third",
         depracated_commits=deprecated_commits,
     )
     print(f"{model_entry=}")
@@ -249,9 +253,9 @@ if __name__ == "__main__":
         model_entry=model_entry,
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
-        dataset_name="second",
+        dataset_name="third",
         input_size=15,
         variant=variant,
         batch_size=32,
-        task="test",
+        task="train",
     )

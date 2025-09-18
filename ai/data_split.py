@@ -76,20 +76,8 @@ def split_data(
         )
         return
 
-    # Postproc values
     ite_values = values[iteration]
-    all_vals = [v for entry in ite_values.values() for v in entry.values()]
-    mean = sum(all_vals) / len(all_vals)
-    ite_values = {
-        diff: {attack_string: v - mean for attack_string, v in entry.items()}
-        for diff, entry in ite_values.items()
-    }
-
     ite_base_values = base_values[iteration]
-    mean = sum(ite_base_values.values()) / len(ite_base_values)
-    ite_base_values = {
-        attack_string: v - mean for attack_string, v in ite_base_values.items()
-    }
 
     similar_dataset_folder = os.path.join(
         DATASET_FOLDER,
@@ -177,6 +165,10 @@ def split_data(
     with open(dist_path, "wb") as f:
         pickle.dump(dist_formatted, f)
 
+    diff_values_path = os.path.join(dataset_folder, "diff_values.pkl")
+    with open(diff_values_path, "wb") as f:
+        pickle.dump(sorted(diffs), f)
+
     def diff_to_json(base_string: AttackStringVotes):
         value = diff_to_idx[end_string_to_diff[iteration][base_string]]
         return [*convert_base_string(base_string), value]
@@ -229,10 +221,10 @@ def split_data(
 
 if __name__ == "__main__":
     split_data(
-        dataset_name="second",
+        dataset_name="third",
         size_postfix=15,
         epoch_sample_size=4_000,
-        number_of_adv_validators=int(1_000_000 * 0.3),
+        number_of_adv_validators=int(1_000_000 * 0.05),
         number_of_validators=1_000_000,
         dist_compression_size=8,
         diff_cluster_size=3,

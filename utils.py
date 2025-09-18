@@ -5,6 +5,7 @@ from git import Repo
 CACHE_FOLDER = ".cache"
 DATASET_FOLDER = ".dataset"
 MODEL_FOLDER = ".models"
+RUN_FOLDER = ".runs"
 EPSILON = 1e-5
 PROPOSER_BOOST = 0.4
 

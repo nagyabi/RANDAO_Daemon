@@ -13,42 +13,31 @@ from simulation.action_transformer import ActionTransformer
 from simulation.votes import VoteSimulator
 from tree.tree import generate_tree, reset_tree, union_tree
 from tree.utils import BaseNode, EvalEntry, Slot
-from utils import DATASET_FOLDER
+from utils import DATASET_FOLDER, get_commit_and_parents, read_depracated
 from simulation.engine import Engine
 
 
-def experiment(
-    alpha: float, model_name: str, dataset: str, diff_clusters: int, size_postfix: int
-):
+def infer(
+    number_of_validators: int,
+    number_of_adv_validators: int,
+    dataset: str,
+    diff_clusters: int,
+    size_postfix: int,
+    rounds: int,
+    votes_sample: int,
+    deprecated_commits: list[str],
+) -> float:
 
     dist_len = 8
-    number_of_adv_validators = int(1_000_000 * alpha)
-    number_of_validators = 1_000_000
-
+    alpha = number_of_adv_validators / number_of_validators
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-    value_models = {
-        ValueTask(diff, after): load_model(
-            path=best_model_with_name(
-                model_name=model_name,
-                number_of_adv_validators=number_of_adv_validators,
-                number_of_validators=number_of_validators,
-                variant=ValueTask(diff, after),
-                dataset_name=dataset,
-            ).path,
-            input_size=size_postfix,
-            device=device,
-            variant=ValueTask(diff, after),
-        ).eval()
-        for diff in range(diff_clusters)
-        for after in ["A", "H"]
-    }
 
     diff_model_entry = best_model(
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
         variant=DiffTask(diff_clusters),
         dataset_name=dataset,
+        depracated_commits=deprecated_commits,
     )
     diff_model = load_model(
         path=diff_model_entry.path,
@@ -61,6 +50,7 @@ def experiment(
         number_of_validators=number_of_validators,
         variant=BaseTask(),
         dataset_name=dataset,
+        depracated_commits=deprecated_commits,
     )
     model_base = load_model(
         path=base_entry.path,
@@ -72,21 +62,29 @@ def experiment(
         num_of_all=number_of_validators,
         num_of_adv=number_of_adv_validators,
     )
-    votes.grind(5_000)
+    votes.grind(votes_sample)
     epoch_e = epoch_string(alpha)
     votes_e = votes()
+    assert np.isclose(sum(votes_e), 32 * alpha)
     epoch_e_plus_one = epoch_string(alpha)
     votes_e_plus_one = votes()
 
-    dist_path = os.path.join(
+    dataset_path = dist_path = os.path.join(
         DATASET_FOLDER,
         f"adv={number_of_adv_validators},all={number_of_validators}",
         dataset,
+    )
+
+    dist_path = os.path.join(
+        dataset_path,
         "dist.pkl",
     )
     with open(dist_path, "rb") as f:
-        all_dist = pickle.load(f)
-    base_dist = all_dist[0]
+        all_dist: dict[int, ApproximatedDistribution] = pickle.load(f)
+    diff_values_path = os.path.join(dataset_path, "diff_values.pkl")
+    with open(diff_values_path, "rb") as f:
+        diff_values: list[float] = pickle.load(f)
+    # base_dist = all_dist[0]
 
     def eval_data(data: EvalEntry[ApproximatedDistribution]) -> float:
         if not data.distributions:
@@ -97,7 +95,7 @@ def experiment(
     # generator = np.random.default_rng(seed=0)
     measurements: list[int] = []
     sacrifices: list[int] = []
-    for i in tqdm(range(10000)):
+    for i in tqdm(range(rounds)):
         attack_string = epoch_e[-size_postfix:] + "." + epoch_e_plus_one[0]
         alphas = votes_e[-size_postfix:]
         trees: dict[int, BaseNode[ApproximatedDistribution] | None] = generate_tree(
@@ -108,6 +106,8 @@ def experiment(
         if all(tree is None for tree in trees.values()):
             epoch_e, votes_e = epoch_e_plus_one, votes_e_plus_one
             epoch_e_plus_one, votes_e_plus_one = (epoch_string(alpha), votes())
+            measurements.append(epoch_e.count("A"))
+            sacrifices.append(0)
             continue
         min_slot = min([slot for slot, tree in trees.items() if tree is not None])
         before, after = attack_string.split(".")
@@ -186,18 +186,27 @@ def experiment(
 
             bin_arr = torch.tensor(bin_arr).to(device)
             votes_arr = torch.tensor(votes_arr).to(device)
+            diff = torch.argmax(
+                diff_model(bin_e_plus_one, tensor_votes_e_plus_one)
+            ).item()
             if len(bin_arr):
                 predicted = model_base(bin_arr, votes_arr)
-                diffs = diff_model(bin_arr, votes_arr)
-                for pred, diff, new_knowledge in zip(predicted, diffs, needs_knowledge):
+
+                for pred, new_knowledge in zip(predicted, needs_knowledge):
                     val = knowledge[new_knowledge][0].count("A")
-                    value_model = value_models[
-                        ValueTask(int(torch.argmax(diff)), epoch_e_plus_one[0])
-                    ]
-                    add = value_model(bin_e_plus_one, tensor_votes_e_plus_one)
+
                     evaled_knowledge[new_knowledge] = ApproximatedDistribution(
                         np.array(
-                            [val + float(pred) + float(add)] * dist_len,
+                            [
+                                val
+                                + float(pred)
+                                + (
+                                    diff_values[diff]
+                                    if knowledge[new_knowledge][0][0] == "A"
+                                    else 0
+                                )
+                            ]
+                            * dist_len,
                             dtype=np.float64,
                         )
                     )  #
@@ -206,7 +215,7 @@ def experiment(
                 return (
                     evaled_knowledge[state[:l_bef]]
                     if state[:l_bef] in knowledge
-                    else base_dist
+                    else all_dist[diff]
                 )
 
             evaluate(
@@ -265,20 +274,28 @@ def experiment(
             epoch_e_plus_one, votes_e_plus_one = knowledge[printer]
         else:
             epoch_e_plus_one, votes_e_plus_one = (epoch_string(alpha), votes())
-        if i % 10 == 0:
-            print(
-                sum(measurements) / len(measurements),
-                "-",
-                sum(sacrifices) / len(sacrifices),
-            )
-    print(sum(measurements) / len(measurements))
+        #if i % 20000 == 0:
+        #    print(
+        #        sum(measurements) / len(measurements),
+        #        "-",
+        #        sum(sacrifices) / len(sacrifices),
+        #    )
+    assert len(measurements) == rounds
+    assert len(sacrifices) == rounds
+    return sum(measurements) / len(measurements)
 
 
 if __name__ == "__main__":
-    experiment(
-        alpha=0.3,
-        model_name="laszlo",
-        dataset="second",
-        diff_clusters=3,
+    deprecated_commits = get_commit_and_parents(
+        read_depracated(),
+    )
+    
+    infer(
+        number_of_validators=1_000_000,
+        alpha=0.05,
+        dataset="third",
+        diff_clusters=1,
         size_postfix=15,
+        rounds=10000,
+        deprecated_commits=deprecated_commits,
     )

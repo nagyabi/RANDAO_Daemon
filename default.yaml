@@ -1,0 +1,23 @@
+number_of_validators: 1000000
+number_of_adv_validators: 220000
+size_postfix: 15
+epoch_sample_size: 4000
+votes_sample: 5000
+dist_compression_size: 8
+diff_cluster_size: 3
+tree_batching: 200
+iteration: 10
+dataset_name: randao
+train_weight: 0.8
+val_weight: 0.15
+model_name: daemon
+train_rounds: 3
+batch_size: 32
+lr: 0.0001
+weight_up_zero_class_options:
+  - 1.5
+  - 2.0
+  - 2.5
+epochs: 400
+save_every: 5
+infer_rounds: 50000

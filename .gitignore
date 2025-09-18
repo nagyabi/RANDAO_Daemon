@@ -5,3 +5,4 @@ plan.txt
 .cache
 .dataset
 .models
+.runs

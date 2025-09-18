@@ -9,7 +9,7 @@ import torch.optim as optim
 from tqdm import tqdm
 import json
 import os
-from ai.base import DiffTask, Task, ValueTask
+from ai.base import BaseTask, DiffTask, Task
 from ai.model import Med1DNet
 from ai.data_load import get_dataloader
 from utils import MODEL_FOLDER, get_current_commit
@@ -37,6 +37,7 @@ def eval_data(
         for gt, pred in zip(gts, preds):
             data.append((float(gt), float(pred)))
         result["points"] = data
+    return result
 
 
 def train(
@@ -50,6 +51,7 @@ def train(
     lr=1e-3,
     epochs=20,
     save_every=5,
+    zero_class_mult: float | None = None,
 ):
     save_dir = os.path.join(
         MODEL_FOLDER,
@@ -88,19 +90,12 @@ def train(
         batch_size=batch_size,
         shuffle=True,
     )
-
-    # Base Values
-    vals: list[float] = []
-    for _, _, val in train_loader:
-        vals.extend(val)
-    avg = sum(vals) / len(vals)
-    print(sum((val - avg) ** 2 for val in vals) / len(vals))
-
     # Model
     model = Med1DNet(input_size=size_postfix, m=m).to(device)
 
     # Loss
     if classification:
+        assert zero_class_mult is not None
         expected: list[int] = []
         for _, _, target in train_loader:
             expected.extend([int(t) for t in target])
@@ -110,7 +105,7 @@ def train(
         weight_tensor = torch.tensor(
             [1 / weights[i] for i in sorted(weights)], dtype=torch.float32
         ).to(device)
-        weight_tensor[0] * 2.0
+        weight_tensor[0] * zero_class_mult
         criterion = nn.CrossEntropyLoss(weight=weight_tensor)
     else:
         criterion = nn.MSELoss()
@@ -123,13 +118,11 @@ def train(
 
     os.makedirs(save_dir, exist_ok=True)
 
-    for epoch in range(1, epochs + 1):
+    for epoch in tqdm(range(1, epochs + 1), desc=f"Training model {model_name}"):
         model.train()
         running_loss = 0.0
 
-        for bin_array, vote_array, target in tqdm(
-            train_loader, desc=f"Epoch {epoch}/{epochs} [Train]"
-        ):
+        for bin_array, vote_array, target in train_loader:
             bin_array, vote_array, target = (
                 bin_array.to(device),
                 vote_array.to(device),
@@ -155,9 +148,7 @@ def train(
         with torch.no_grad():
             gts: list[Real] = []
             preds: list[Real] = []
-            for bin_array, vote_array, target in tqdm(
-                val_loader, desc=f"Epoch {epoch}/{epochs} [Val]"
-            ):
+            for bin_array, vote_array, target in val_loader:
                 bin_array, vote_array, target = (
                     bin_array.to(device),
                     vote_array.to(device),
@@ -185,9 +176,9 @@ def train(
                 history[kpi] = {}
             history[kpi][epoch] = value
 
-        print(
-            f"Epoch {epoch}: TrainLoss={epoch_train_loss:.4f}, ValLoss={epoch_val_loss:.4f}"
-        )
+        #print(
+        #    f"Epoch {epoch}: TrainLoss={epoch_train_loss:.4f}, ValLoss={epoch_val_loss:.4f}"
+        #)
 
         # Save model
         if epoch % save_every == 0:
@@ -219,18 +210,27 @@ def train(
 
 
 if __name__ == "__main__":
-    # Example run
-    for diff in [0, 1, 2]:
-        for postf in ["A", "H"]:
-            train(
-                model_name="laszlo",
-                number_of_adv_validators=int(1_000_000 * 0.3),
-                number_of_validators=1_000_000,
-                dataset_name="second",
-                size_postfix=15,
-                variant=ValueTask(diff, postf),  # or set an int for classification
-                batch_size=32,
-                lr=1e-4,
-                epochs=500,
-                save_every=5,
-            )
+    train(
+        model_name="dani",
+        number_of_adv_validators=int(1_000_000 * 0.05),
+        number_of_validators=1_000_000,
+        dataset_name="third",
+        size_postfix=15,
+        variant=DiffTask(1),  # BaseTask(),
+        batch_size=32,
+        lr=1e-4,
+        epochs=10,
+        save_every=5,
+    )
+    train(
+        model_name="dani",
+        number_of_adv_validators=int(1_000_000 * 0.05),
+        number_of_validators=1_000_000,
+        dataset_name="third",
+        size_postfix=15,
+        variant=BaseTask(),
+        batch_size=32,
+        lr=1e-4,
+        epochs=500,
+        save_every=5,
+    )

@@ -128,7 +128,6 @@ class ValueIteration:
         self, attack_string: AttackStringVotes
     ) -> dict[int, BaseNode | None]:
         if attack_string not in self.loaded_trees:
-            print("Rotating trees")
             with open(self.tree_config[attack_string], "rb") as f:
                 self.loaded_trees = pickle.load(f)
 
@@ -204,9 +203,11 @@ class ValueIteration:
             self.base_values[self.iteration_num][base_string_e_plus_1] = base / len(
                 self.base_strings
             )
-        min_base = min(self.base_values[self.iteration_num].values())
+        mean_base = sum(self.base_values[self.iteration_num].values()) / len(
+            self.base_values[self.iteration_num]
+        )
         self.base_values[self.iteration_num] = {
-            attack_string: value - min_base
+            attack_string: value - mean_base
             for attack_string, value in self.base_values[self.iteration_num].items()
         }
         diff_data = np.sort(np.array(list(true_diffs.values()), dtype=np.float64))
@@ -312,6 +313,19 @@ class ValueIteration:
                     base_exp = base_dist.expected_value()
                     self.values[self.iteration_num][diff][attack_string] = base_exp
 
+        all_vals = [
+            v
+            for entries in self.values[self.iteration_num].values()
+            for v in entries.values()
+        ]
+        mean = sum(all_vals) / len(all_vals)
+        for diff in diffs:
+            self.values[self.iteration_num][diff] = {
+                attack_string: value - mean
+                for attack_string, value in self.values[self.iteration_num][
+                    diff
+                ].items()
+            }
         self.iteration_num += 1
 
     def value_iterate(self, until: int) -> None:
@@ -338,7 +352,7 @@ def main():
         size_postfix=15,
         epoch_sample_size=4_000,
         votes_sample=5_000,
-        number_of_adv_validators=int(1_000_000 * 0.3),
+        number_of_adv_validators=int(1_000_000 * 0.07),
         number_of_validators=1_000_000,
         dist_compression_size=8,
         diff_cluster_size=3,

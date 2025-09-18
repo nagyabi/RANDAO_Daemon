@@ -104,7 +104,7 @@ def compress_distribution(
     Compresses a uniform distribution to a smaller distribution
     E.g. distribution=[0, 1, 3, 6], out_size=2 -> np.array([0.5, 4.5], dtype=np.float64)
     """
-    assert out_size <= len(distribution)
+    assert out_size <= len(distribution), f"{out_size=} {distribution=}"
     if out_size == len(distribution):
         return np.array(distribution, dtype=np.float64)
     result: list[float] = []
