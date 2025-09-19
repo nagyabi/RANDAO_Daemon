@@ -1,7 +1,7 @@
 from frozendict import frozendict
 import pytest
 from tree.utils import Slot, VoteInterval
-from validation.engine import Block, Engine, ProposeBlock, Vote
+from simulation.engine import Block, Engine, ProposeBlock, Vote
 
 
 arguments = [
@@ -71,7 +71,7 @@ def test_simple_ex_ante(base_slot: int, alpha: float, success: bool):
             ),
         ],
     )
-    assert n_plus_3_0.head() == base_slot + 2
+    assert n_plus_3_0.head() == [base_slot + 2]
 
     n_plus_3_1 = n_plus_3_0.progress(
         proposed=[
@@ -87,6 +87,6 @@ def test_simple_ex_ante(base_slot: int, alpha: float, success: bool):
         votes=[],
     )
     if success:
-        assert n_plus_3_1.head() == base_slot + 3
+        assert n_plus_3_1.head() == [base_slot + 3]
     else:
-        assert n_plus_3_1.head() == base_slot + 2
+        assert n_plus_3_1.head() == [base_slot + 2]

@@ -1,3 +1,4 @@
+from collections import defaultdict
 from dataclasses import dataclass
 from scipy.stats import binom
 from typing import Protocol, Sequence, TypeVar
@@ -103,7 +104,7 @@ def compress_distribution(
     Compresses a uniform distribution to a smaller distribution
     E.g. distribution=[0, 1, 3, 6], out_size=2 -> np.array([0.5, 4.5], dtype=np.float64)
     """
-    assert out_size <= len(distribution)
+    assert out_size <= len(distribution), f"{out_size=} {distribution=}"
     if out_size == len(distribution):
         return np.array(distribution, dtype=np.float64)
     result: list[float] = []
@@ -133,9 +134,18 @@ def compress_distribution(
     return np.array(result, dtype=np.float64)
 
 
-def binom_compressed(alpha: float, size: int) -> ApproximatedDistribution:
-    binomial = binom.pmf(np.arange(32 + 1), 32, alpha)
-    dist = compress_distribution(np.arange(32 + 1), size, inp_probs=binomial)
+def binom_compressed(
+    alpha: float, size: int, diff: float = 0.0
+) -> ApproximatedDistribution:
+    binomial = binom.pmf(np.arange(32), 32 - 1, alpha)
+
+    val_to_prob: dict[float, float] = defaultdict(float)
+    for i, prob in enumerate(binomial):
+        for n_prob, val in [(1 - alpha, 0.0), (alpha, 1.0 + diff)]:
+            val_to_prob[i + val] += prob * n_prob
+    vals = sorted(list(val_to_prob))
+    probs = [val_to_prob[v] for v in vals]
+    dist = compress_distribution(vals, size, inp_probs=probs)
     return ApproximatedDistribution(distribution=dist)
 
 

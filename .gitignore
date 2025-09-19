@@ -3,3 +3,6 @@ venv
 plan.txt
 .vscode
 .cache
+.dataset
+.models
+.runs
