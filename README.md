@@ -4,7 +4,7 @@
 
 Warning: The project is intended for educational purposes only, we do not condome harmful usage on any live systems without explicit authorization.
 
-RANDAO Daemon is a technology capable of executing one of the most profiting RANDAO manipulation attacks against Ethereum PoS settings. We used a realistic attestation model compared to previous [works](https://eprint.iacr.org/2025/037.pdf). One can verify our results by connecting the simulator to the a REST API. Feel free to implement your own simulator for independent verification.
+RANDAO Daemon is a research system, which improves the effectiveness of RANDAO manipulations on Ethereum PoS. Compared to previous [works](https://eprint.iacr.org/2025/037.pdf), we used a realistic attestation model. One can verify our results through our REST API. Feel free to implement your own simulator for independent verification or use ours.
 
 ## Setup
 
@@ -36,6 +36,7 @@ infer_rounds: 50000 # number of rounds during simulation
 ```
 
 Ensure you have installed [NVIDIA Toolchain](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+
 Build docker:
 ```bash
 docker build -t randaodaemon:latest .
@@ -43,9 +44,185 @@ docker build -t randaodaemon:latest .
 
 Precomputate your models:
 ```bash
-sudo docker run --rm \
+docker run --rm \
     --gpus all \
     -v $(pwd):/srv \
     randaodaemon:latest \
-    python3 -m create_model default.yaml
+    bash -c "git config --global --add safe.directory /srv && python3 -m create_model default.yaml"
+```
+
+## API Specification
+
+The server in itself is not standalone. While we implemented the [simulation](https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ&start_radio=1) servers, we encourage the user to implement it to their own use case (i.e. independent simulation). RANDAO Daemon requires an endpoint serving data about the (simulated) blockchain. After which it can return which action to execute (e.g. where to vote or how to build a block).
+
+### `GET /start`
+The server will set the specified simulation server, and requests information necessary for the `attack`. The server is ready.
+
+Body:
+```json
+{
+  "source": "simulation.com/"
+}
+```
+Response:
+```json
+{
+  "status": "ok"
+}
+```
+
+### `GET /stop`
+Stops the ``attack`.
+Response:
+```json
+{
+  "status": "ok"
+}
+```
+
+### `GET /slot`
+Returns the slot.
+
+Response:
+```json
+{
+  "status": "ok",
+  "slot": 12,
+  "phase": "vote"
+}
+```
+Phase can be either "propose" or "vote".
+
+### `GET /advance`
+Advances the slot to the next slot number and to the next phase.
+"propose" -> "vote"
+"vote" -> "propose" - slot := slot + 1
+
+Response:
+```json
+{
+  "status": "ok"
+}
+```
+
+### `POST /actions`
+Queries actions for the given slot
+
+Request:
+```json
+{
+  "slot": 12,
+  "phase": "vote"
+}
+```
+
+Expected response:
+```json
+{
+  "status": "ok",
+  "actions": [
+    {
+      "action": "vote",
+      "slot": 11
+    },
+    {
+      "action": "propose",
+      "slot": 10,
+      "parent": 9
+    }
+  ]
+}
+```
+
+Response in case the server is still computing for the slot:
+```json
+{
+  "status": "processing",
+  "message": "Server is busy computing actions for this slot"
+}
+```
+
+Response in case a future slot. (Note that this is a valid use-case, because the server is capable of planning ahead.)
+```json
+{
+  "status": "pending",
+  "message": "Data does not exists for this slot"
+}
+```
+
+## Simulation server specification
+The implementation of the simulation must follow the given specification
+
+### `GET /time`
+Responds with the current slot and epoch:
+```json
+{
+  "status": "ok",
+  "epoch": 1,
+  "slot": 35
+}
+```
+
+### `GET /epoch`
+Returns who proposes which slot and the adequate number of attestators for each slot.
+
+Request:
+```json
+{
+  "epoch": 12
+}
+```
+
+An epoch string is a 32 long string with "A" and "H" characters. "A" denotes the slots controlled by the adversary, while "H" everone else's slot (honest).
+Response:
+```json
+{
+  "status": "ok",
+  "epoch": 12,
+  "epoch_string": "AHHHAHHHAA...A",
+  "attestations: [
+    123,
+    543,
+    ...,
+    831
+  ]
+}
+```
+
+### `GET randao/`
+Returns the epoch string and votes corresponding to the input's 32 long canonical strings contains characters "N" and "C" corresponding to the slots of `epoch`. "N" denotes a noncanonical slot, while "C" a canonical.
+Request:
+```json
+{
+  "epoch": 12,
+  "input": [
+    "CCCNCCNC...N",
+    "NCNNCCCC...C"
+  ]
+}
+```
+
+In the response, success denotes whether the RANDAO and the validators are precomputable at the moment:
+```json
+{
+  "status": "ok",
+  "epochs": [
+    {
+      "outcome": "CCCNCCNC...N",
+      "success": 1,
+      "epoch_string": "AHHHAHHHAA...A",
+      "attestations": [
+        123,
+        543,
+        ...,
+        831
+      ]
+    },
+    {
+      "outcome": "NCNNCCCC...C",
+      "epoch_string": "HAAHAHAAAH...A",
+      "success": 0,
+    }
+  ]
+}
 ```
