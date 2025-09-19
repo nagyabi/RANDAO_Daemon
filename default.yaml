@@ -1,5 +1,5 @@
 number_of_validators: 1000000
-number_of_adv_validators: 220000
+number_of_adv_validators: 210000
 size_postfix: 15
 epoch_sample_size: 4000
 votes_sample: 5000

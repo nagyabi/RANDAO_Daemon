@@ -5,6 +5,7 @@ import os
 import pickle
 from typing import Any
 
+
 import yaml
 from ai.eval import best_model
 from ai.infer import infer
@@ -83,7 +84,7 @@ def pipeline(
             train_weight=train_weight,
             val_weight=val_weight,
         )
-    
+
     dataset_folder = os.path.join(similar_dataset_folder, dataset_name)
     diff_values_path = os.path.join(dataset_folder, "diff_values.pkl")
     with open(diff_values_path, "rb") as f:
@@ -107,19 +108,21 @@ def pipeline(
                 number_of_adv_validators=number_of_adv_validators,
                 number_of_validators=number_of_validators,
                 dataset_name=dataset_name,
-                size_postfix=size_postfix, 
-                variant=DiffTask(len(diffs)), # it might be smaller than the original di
+                size_postfix=size_postfix,
+                variant=DiffTask(
+                    len(diffs)
+                ),  # it might be smaller than the original di
                 batch_size=batch_size,
                 lr=lr,
                 epochs=epochs,
                 save_every=save_every,
                 zero_class_mult=weight_up,
             )
-    
+
     deprecated_commits = get_commit_and_parents(
         read_depracated(),
     )
-    
+
     result = infer(
         number_of_validators=number_of_validators,
         number_of_adv_validators=number_of_adv_validators,
@@ -128,9 +131,9 @@ def pipeline(
         size_postfix=size_postfix,
         rounds=infer_rounds,
         votes_sample=votes_sample,
-        deprecated_commits=deprecated_commits
+        deprecated_commits=deprecated_commits,
     )
-    
+
     diff_model_entry = best_model(
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
@@ -145,7 +148,7 @@ def pipeline(
         dataset_name=dataset_name,
         depracated_commits=deprecated_commits,
     )
-    
+
     now = datetime.now()
     formatted = now.strftime("%Y-%m-%d_%H-%M")
     run_folder = os.path.join(RUN_FOLDER, f"{formatted}_{model_name}")
@@ -182,20 +185,17 @@ def pipeline(
             indent=2,
         )
     print(f"Results saved to {result_file}")
-    
+
+
 def main():
-    parser = argparse.ArgumentParser(
-        description="Config file"
-    )
-    parser.add_argument(
-        "file",
-        help="Path to the config file"
-    )
+    parser = argparse.ArgumentParser(description="Config file")
+    parser.add_argument("file", help="Path to the config file")
     args = parser.parse_args()
     with open(args.file, "r") as f:
         data = yaml.safe_load(f)
-        
+
     pipeline(**data)
+
 
 if __name__ == "__main__":
     main()

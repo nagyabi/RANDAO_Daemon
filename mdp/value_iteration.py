@@ -116,11 +116,26 @@ class ValueIteration:
                     tree_cfg[f"{file_num}_tree.pkl"] = []
             with open(tree_config_path, "w") as f:
                 json.dump(tree_cfg, f)
+            assert not os.path.exists(self.cache_file)
+            with open(self.cache_file, "wb") as f:
+                pickle.dump(
+                    (
+                        self.base_strings,
+                        self.attack_strings,
+                        self.iteration_num,
+                        self.end_string_to_diff,
+                        self.base_values,
+                        self.values,
+                        self.diff_to_dist,
+                    ),
+                    f,
+                )
         self.tree_config = {
             self.attack_strings[index]: os.path.join(self.cache_folder, path)
             for path, indices in tree_cfg.items()
             for index in indices
         }
+
         self.loaded_trees: dict[AttackStringVotes, dict[int, BaseNode | None]] = {}
         gc.collect()
 

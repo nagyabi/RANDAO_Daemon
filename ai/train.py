@@ -176,9 +176,9 @@ def train(
                 history[kpi] = {}
             history[kpi][epoch] = value
 
-        #print(
+        # print(
         #    f"Epoch {epoch}: TrainLoss={epoch_train_loss:.4f}, ValLoss={epoch_val_loss:.4f}"
-        #)
+        # )
 
         # Save model
         if epoch % save_every == 0:

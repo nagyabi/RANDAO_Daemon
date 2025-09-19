@@ -274,7 +274,7 @@ def infer(
             epoch_e_plus_one, votes_e_plus_one = knowledge[printer]
         else:
             epoch_e_plus_one, votes_e_plus_one = (epoch_string(alpha), votes())
-        #if i % 20000 == 0:
+        # if i % 20000 == 0:
         #    print(
         #        sum(measurements) / len(measurements),
         #        "-",
@@ -289,7 +289,7 @@ if __name__ == "__main__":
     deprecated_commits = get_commit_and_parents(
         read_depracated(),
     )
-    
+
     infer(
         number_of_validators=1_000_000,
         alpha=0.05,
