@@ -56,13 +56,8 @@ docker run --rm \
 The server in itself is not standalone. While we implemented the [simulation](https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ&start_radio=1) servers, we encourage the user to implement it to their own use case (i.e. independent simulation). RANDAO Daemon requires an endpoint serving data about the (simulated) blockchain. After which it can return which action to execute (e.g. where to vote or how to build a block).
 
 ### `GET /start`
-The server will set the specified simulation server, and requests information necessary for the `attack`. The server is ready.
+The server will request information necessary for the `attack`. The server is ready.
 
-Body:
-```json
-{
-  "source": "simulation.com/"
-}
 ```
 Response:
 ```json
@@ -112,18 +107,24 @@ Request:
 ```json
 {
   "slot": 12,
-  "phase": "vote"
+  "phase": "vote",
+  "subscribe_url": "url"
 }
 ```
+where `subscribe_url` is optional. If provided and the server is busy, the results will be posted there eventually.
 
 Expected response:
 ```json
 {
   "status": "ok",
+  "slot": 12,
+  "phase": "vote",
   "actions": [
     {
       "action": "vote",
-      "slot": 11
+      "to_slot": 11,
+      "from_slot": 11,
+      "amount": 178000
     },
     {
       "action": "propose",
@@ -163,15 +164,9 @@ Responds with the current slot and epoch:
 }
 ```
 
-### `GET /epoch`
+### `GET /epoch/{epoch}`
 Returns who proposes which slot and the adequate number of attestators for each slot.
 
-Request:
-```json
-{
-  "epoch": 12
-}
-```
 
 An epoch string is a 32 long string with "A" and "H" characters. "A" denotes the slots controlled by the adversary, while "H" everone else's slot (honest).
 Response:
@@ -179,8 +174,9 @@ Response:
 {
   "status": "ok",
   "epoch": 12,
+  "success": 1,
   "epoch_string": "AHHHAHHHAA...A",
-  "attestations: [
+  "attestations": [
     123,
     543,
     ...,
@@ -206,6 +202,7 @@ In the response, success denotes whether the RANDAO and the validators are preco
 ```json
 {
   "status": "ok",
+  "epoch": 12,
   "epochs": [
     {
       "outcome": "CCCNCCNC...N",
@@ -220,7 +217,6 @@ In the response, success denotes whether the RANDAO and the validators are preco
     },
     {
       "outcome": "NCNNCCCC...C",
-      "epoch_string": "HAAHAHAAAH...A",
       "success": 0,
     }
   ]

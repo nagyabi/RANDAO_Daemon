@@ -91,6 +91,9 @@ class Slot:
         if self.num == other.num:
             return self.phase <= other.phase
         return self.num < other.num
+    
+    def __add__(self, other: int) -> "Slot":
+        return Slot(self.num + self.phase, (self.phase + 1) % 1)
 
 
 @dataclass

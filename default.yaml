@@ -1,5 +1,5 @@
 number_of_validators: 1000000
-number_of_adv_validators: 210000
+number_of_adv_validators: 100000
 size_postfix: 15
 epoch_sample_size: 4000
 votes_sample: 5000
@@ -8,7 +8,7 @@ diff_cluster_size: 3
 tree_batching: 200
 iteration: 10
 dataset_name: randao
-train_weight: 0.8
+train_weight: 0.83
 val_weight: 0.15
 model_name: daemon
 train_rounds: 3

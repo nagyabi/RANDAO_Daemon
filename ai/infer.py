@@ -274,12 +274,12 @@ def infer(
             epoch_e_plus_one, votes_e_plus_one = knowledge[printer]
         else:
             epoch_e_plus_one, votes_e_plus_one = (epoch_string(alpha), votes())
-        # if i % 20000 == 0:
-        #    print(
-        #        sum(measurements) / len(measurements),
-        #        "-",
-        #        sum(sacrifices) / len(sacrifices),
-        #    )
+        if i % 10 == 0:
+           print(
+               sum(measurements) / len(measurements),
+               "-",
+               sum(sacrifices) / len(sacrifices),
+           )
     assert len(measurements) == rounds
     assert len(sacrifices) == rounds
     return sum(measurements) / len(measurements)

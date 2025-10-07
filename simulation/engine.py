@@ -103,13 +103,8 @@ class Engine:
                     assert prop.block.votes == 0.0
                     new_blocks[prop.block.slot] = prop.block
 
-                for vote in votes:
-                    assert (
-                        vote.from_slot != self.slot.num
-                    )  # only previous, not the time for voting
-                    assert new_remaining_votes[vote.from_slot] >= vote.amount
-                    assert vote.from_slot >= vote.to_slot
-                    new_remaining_votes[vote.from_slot] -= vote.amount
+                assert not votes # This restriction is not necessary, but does not violate correctness if the action transformer passes
+                    
         else:
             for prop in proposed:
                 assert prop.block.slot not in new_blocks
