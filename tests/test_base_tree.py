@@ -1,3 +1,4 @@
+from typing import cast
 from frozendict import frozendict
 import pytest
 
@@ -65,6 +66,9 @@ same_alpha_non_rec_arguments = [
         [0.299776, 0.301088, 0.300064, 0.302944, 0.29664, 0.302496, 0.299648],
     ),
     ("AAAAHHH.A", [0.301248, 0.298976, 0.297696, 0.30144, 0.301472, 0.298848, 0.3]),
+    ("AAHAAAH.A", [0.246784, 0.250304, 0.251968, 0.248224, 0.251456, 0.250688, 0.248928]),
+    ("AAAH.A", [0.248224, 0.251456, 0.250688, 0.248928]),
+    ("AAH.A", [0.251456, 0.250688, 0.248928]),
 ]
 
 
@@ -74,15 +78,16 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
         alphas = [alpha] * (len(attack_string) - 2)
     else:
         alphas = alpha
+    alphas = cast(list[float], alphas)
     trees = generate_tree(attack_string=attack_string, alphas=alphas)
     union_tree(trees)
     before, after = attack_string.split(".")
     whole = before + after
 
     # slot_0 = 32 - len(before)
-    slot_end = 31 + len(after)
+    # slot_end = 31 + len(after)
     for slot_0, tree in trees.items():
-        new_before = before[len(before) - (32 - slot_0) :]
+        new_before = before[len(before) - max(32 - slot_0, 0) :]
         if tree is None:
             continue
         todos: list[tuple[BaseNode, list[ActionSlot], str]] = [(tree, [], "")]
@@ -115,7 +120,7 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
                 slot_to_alphas=frozendict(
                     {
                         slot: alpha
-                        for slot, alpha in zip(range(slot_0, max(slot_end, 32)), alphas)
+                        for slot, alpha in enumerate(alphas[len(alphas) - max(32 - slot_0, 0):], start=slot_0)
                     }
                 ),
                 slot_to_owner=frozendict(
@@ -130,7 +135,7 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
                 remaining_votes=frozendict(
                     {
                         slot: alpha
-                        for slot, alpha in zip(range(slot_0, max(slot_end, 32)), alphas)
+                        for slot, alpha in enumerate(alphas[len(alphas) - max(32 - slot_0, 0):], start=slot_0)
                     }
                 ),
                 # stuck=False,
@@ -139,9 +144,7 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
                 base_slot=slot_0 - 1,
                 slot=slot_0,
                 alphas=(
-                    [alpha] * (slot_end - slot_0)
-                    if isinstance(alpha, float)
-                    else alphas[: slot_end - slot_0]
+                    alphas[len(alphas) - max(32 - slot_0, 0):]
                 ),
                 attack_string=new_before + "." + after,
             )

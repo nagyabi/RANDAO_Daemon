@@ -389,7 +389,7 @@ class ActionTransformer:
                     )
                 self.remaining_votes[index] = 0.0
                 index += 1
-        assert index <= self.slot.num - self.slot_0
+        assert index <= self.slot.num - self.slot_0, f"{index=} {self.slot.num=}"
         self.strong_fork_parent = self.head = good_branch[-1]
 
         if action.reference_slot in self.public_branch:

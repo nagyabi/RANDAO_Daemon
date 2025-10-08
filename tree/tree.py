@@ -100,7 +100,7 @@ def base_tree(
                     )
                 if 1 < h and sum(votes[i:j]) + PROPOSER_BOOST > j - h + 1 - sum(
                     votes[h - 1 : j]
-                ):
+                ) + EPSILON:
                     start_and_privpub_to_dest_strong[(slot + i, True)].append(
                         (slot + j + 1, True)
                     )
@@ -119,7 +119,7 @@ def base_tree(
                     start_and_privpub_to_dest_strong[(slot + i, False)].append(
                         (slot + j, False)
                     )
-                if 1 < h and sum(votes[i:j]) > j - h + 1 - sum(votes[h - 1 : j]):
+                if 1 < h and sum(votes[i:j]) > j - h + 1 - sum(votes[h - 1 : j]) + EPSILON:
                     start_and_privpub_to_dest_strong[(slot + i, True)].append(
                         (slot + j, False)
                     )
@@ -127,11 +127,11 @@ def base_tree(
         if before[-1] == "H":
             if sum(votes[i : len(before)]) > len(before) - h - sum(
                 votes[h : len(before)]
-            ):
+            ) + EPSILON:
                 start_and_privpub_to_dest_strong[(slot + i, False)].append((32, False))
             if 1 < h and sum(votes[i : len(before)]) > len(before) - h + 1 - sum(
                 votes[h - 1 : len(before)]
-            ):
+            ) + EPSILON:
                 start_and_privpub_to_dest_strong[(slot + i, True)].append((32, False))
     if not start_and_privpub_to_dest_strong:
         return None

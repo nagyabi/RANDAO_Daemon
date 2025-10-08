@@ -129,7 +129,7 @@ def pipeline(
         dataset=dataset_name,
         diff_clusters=len(diffs),
         size_postfix=size_postfix,
-        rounds=infer_rounds,
+        num_rounds=infer_rounds,
         votes_sample=votes_sample,
         deprecated_commits=deprecated_commits,
     )

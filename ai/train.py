@@ -2,6 +2,7 @@ from collections import defaultdict
 from datetime import datetime
 from numbers import Real
 from typing import Any, Sequence
+from matplotlib import pyplot as plt
 import numpy as np
 import torch
 import torch.nn as nn
@@ -12,7 +13,7 @@ import os
 from ai.base import BaseTask, DiffTask, Task
 from ai.model import Med1DNet
 from ai.data_load import get_dataloader
-from utils import MODEL_FOLDER, get_current_commit
+from utils import DATASET_FOLDER, MODEL_FOLDER, get_current_commit
 
 
 def eval_data(
@@ -47,12 +48,28 @@ def train(
     dataset_name: str,
     size_postfix: int,
     variant: Task,
+    slot_capture: bool,
     batch_size=32,
     lr=1e-3,
     epochs=20,
     save_every=5,
     zero_class_mult: float | None = None,
 ):
+    similar_dataset_folder = os.path.join(
+        DATASET_FOLDER,
+        f"adv={number_of_adv_validators},all={number_of_validators}",
+    )
+    
+    indexing_path = os.path.join(similar_dataset_folder, "index.json")
+    with open(indexing_path, "r") as f:
+        index_data: list[dict[str, Any]] = json.load(f)
+    matching = [
+        entry for entry in index_data
+        if entry["name"] == dataset_name
+    ][0]
+    assert matching.get("slot_capture", False) == slot_capture, f"Slot capture type ({slot_capture}) should match for dataset {dataset_name}."
+    
+    
     save_dir = os.path.join(
         MODEL_FOLDER,
         model_name,
@@ -190,7 +207,27 @@ def train(
     with open(metrics_path, "w") as f:
         json.dump(history, f, indent=2)
 
-    print("Training complete. Metrics saved at:", metrics_path)
+    
+    plot_path = os.path.join(save_dir, "train.png")
+    plt.figure(figsize=(8, 6))
+
+    epochs = list(history["train_loss"].keys())
+    plt.plot(epochs, list(history["train_loss"].values()), label="Train Loss", marker="o")
+
+    
+    epochs = list(history["val_loss"].keys())
+    plt.plot(epochs, list(history["val_loss"].values()), label="Validation Loss", marker="o")
+
+    plt.title("Training and Validation Loss")
+    plt.xlabel("Epoch")
+    plt.ylabel("Loss")
+    plt.legend()
+    plt.grid(True, linestyle="--", alpha=0.6)
+    plt.tight_layout()
+    plt.savefig(plot_path, dpi=300)
+    plt.close()
+
+    #print(f"Loss plot saved to {save_path}")
 
     metadata_path = os.path.join(save_dir, "metadata.json")
     now = datetime.now()
@@ -207,30 +244,39 @@ def train(
     }
     with open(metadata_path, "w") as f:
         json.dump(metadata, f, indent=2)
+    
+    print("Training complete. Metrics saved at:", metrics_path)
+
 
 
 if __name__ == "__main__":
+    dataset_name = "fifa4"
+    alpha = 0.25
     train(
-        model_name="dani",
-        number_of_adv_validators=int(1_000_000 * 0.05),
+        model_name="maki",
+        number_of_adv_validators=int(1_000_000 * alpha),
         number_of_validators=1_000_000,
-        dataset_name="third",
+        dataset_name=dataset_name,
         size_postfix=15,
-        variant=DiffTask(1),  # BaseTask(),
-        batch_size=32,
-        lr=1e-4,
-        epochs=10,
-        save_every=5,
-    )
-    train(
-        model_name="dani",
-        number_of_adv_validators=int(1_000_000 * 0.05),
-        number_of_validators=1_000_000,
-        dataset_name="third",
-        size_postfix=15,
-        variant=BaseTask(),
+        variant=DiffTask(2),  # BaseTask(),
         batch_size=32,
         lr=1e-4,
         epochs=500,
         save_every=5,
+        slot_capture=False,
+        zero_class_mult=1.8,
+    )
+    
+    train(
+        model_name="maki",
+        number_of_adv_validators=int(1_000_000 * alpha),
+        number_of_validators=1_000_000,
+        dataset_name=dataset_name,
+        size_postfix=15,
+        variant=BaseTask(),
+        batch_size=32,
+        lr=5e-5,
+        epochs=500,
+        save_every=5,
+        slot_capture=False,
     )

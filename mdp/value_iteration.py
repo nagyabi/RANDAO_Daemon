@@ -15,6 +15,7 @@ from mdp.distribution import (
     binom_compressed,
     compress_distribution,
     max_dists,
+    slot_capture_dist,
 )
 from mdp.utils import epoch_string, optimal_slicing
 from simulation.votes import VoteSimulator
@@ -38,6 +39,7 @@ class ValueIteration:
     values: dict[int, dict[float, dict[AttackStringVotes, float]]]
     diff_to_dist: dict[int, dict[float, ApproximatedDistribution]]
     iteration_num: int
+    slot_capture: bool
 
     def __init__(
         self,
@@ -48,6 +50,7 @@ class ValueIteration:
         number_of_adv_validators: int,
         dist_compression_size: int,
         diff_cluster_size: int,
+        slot_capture: bool,
         tree_batching: int = 200,
     ):
         self.size_postfix = size_postfix
@@ -58,6 +61,7 @@ class ValueIteration:
         self.dist_compression_size = dist_compression_size
         self.diff_cluster_size = diff_cluster_size
         self.tree_batching = tree_batching
+        self.slot_capture = slot_capture
 
         folder = os.path.join(
             CACHE_FOLDER,
@@ -68,8 +72,10 @@ class ValueIteration:
             f"sample={epoch_sample_size},"
             f"distsize={dist_compression_size},"
             f"clusters={diff_cluster_size}",
+            f"slot_capture={slot_capture}",
         )
         self.cache_folder = get_cache_folder(read_depracated(), folder)
+        self.sac_function = (lambda _: 0) if self.slot_capture else None
 
         self.init_values()
 
@@ -162,6 +168,7 @@ class ValueIteration:
                     self.diff_to_dist,
                 ) = pickle.load(f)
         else:
+            base = slot_capture_dist if self.slot_capture else binom_compressed
             self.base_strings = self.sample_base_attack_string_prefixes(
                 self.epoch_sample_size
             )
@@ -182,7 +189,7 @@ class ValueIteration:
             for attack_string in self.attack_strings:
                 self.values[0][0.0][attack_string] = 0.0
             self.diff_to_dist = {
-                1: {0.0: binom_compressed(self.alpha, self.dist_compression_size)}
+                1: {0.0: base(self.alpha, self.dist_compression_size)}
             }
         self.build_trees()
 
@@ -211,7 +218,7 @@ class ValueIteration:
                 base += (
                     pre[as_H]
                     + self.base_values[self.iteration_num - 1][base_string_e_plus_2]
-                    + base_string_e_plus_2.attack_string.count("A")
+                    + (0 if self.slot_capture else base_string_e_plus_2.attack_string.count("A"))
                 )
 
             true_diffs[base_string_e_plus_1] = true_diff / len(self.base_strings)
@@ -260,7 +267,7 @@ class ValueIteration:
                 for base_string_e_plus_2 in self.base_strings:
                     value_to_prob[
                         self.base_values[self.iteration_num - 1][base_string_e_plus_2]
-                        + base_string_e_plus_2.attack_string.count("A")
+                        + (0 if self.slot_capture else base_string_e_plus_2.attack_string.count("A"))
                     ] += 1 / len(self.base_strings)
 
                 new: dict[float, float] = defaultdict(float)
@@ -270,12 +277,14 @@ class ValueIteration:
                         (self.alpha, 1.0 + diff),
                     ]:
                         new[v + val] += prob * n_prob
-                value_to_prob = new
-                new = defaultdict(float)
+                
+                if not self.slot_capture:
+                    value_to_prob = new
+                    new = defaultdict(float)
 
-                for v1, p1 in value_to_prob.items():
-                    for v2, p2 in enumerate(binomial):
-                        new[v1 + v2] += p1 * p2
+                    for v1, p1 in value_to_prob.items():
+                        for v2, p2 in enumerate(binomial):
+                            new[v1 + v2] += p1 * p2
                 vals = sorted(list(new))
                 probs = [new[v] for v in vals]
                 assert np.isclose(np.sum(probs), 1)  # sanity check
@@ -312,7 +321,7 @@ class ValueIteration:
                         base_dist=lambda _: base_dist,
                         node=trees[min_slot],
                         printers=frozenset({base_printer}),
-                        sacrifice_func=None,
+                        sacrifice_func=self.sac_function,
                     )
 
                     eval_entry = trees[min_slot].data[base_printer]
@@ -367,10 +376,11 @@ def main():
         size_postfix=15,
         epoch_sample_size=4_000,
         votes_sample=5_000,
-        number_of_adv_validators=int(1_000_000 * 0.07),
+        number_of_adv_validators=int(1_000_000 * 0.25),
         number_of_validators=1_000_000,
         dist_compression_size=8,
-        diff_cluster_size=3,
+        diff_cluster_size=2,
+        slot_capture=False,
     )
     value_iteration.value_iterate(10)
     # rand_as = value_iteration.attack_strings[10]

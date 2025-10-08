@@ -27,6 +27,7 @@ def split_data(
     iteration: int,
     train_weight: float,
     val_weight: float,
+    slot_capture: bool,
 ):
     folder = os.path.join(
         CACHE_FOLDER,
@@ -37,6 +38,7 @@ def split_data(
         f"sample={epoch_sample_size},"
         f"distsize={dist_compression_size},"
         f"clusters={diff_cluster_size}",
+        f"slot_capture={slot_capture}",
     )
     cache_folder = get_cache_folder(read_depracated(), folder, write=False)
     if cache_folder is None:
@@ -104,6 +106,7 @@ def split_data(
             "distsize": dist_compression_size,
             "clusters": diff_cluster_size,
             "name": dataset_name,
+            "slot_capture": slot_capture,
         }
     )
     with open(indexing_path, "w") as f:
@@ -121,6 +124,7 @@ def split_data(
         "distsize": dist_compression_size,
         "clusters": diff_cluster_size,
         "name": dataset_name,
+        "slot_capture": slot_capture,
         "commit": get_current_commit(),
         "value_iteration_commits": commits,
         "time": formatted,
@@ -221,14 +225,15 @@ def split_data(
 
 if __name__ == "__main__":
     split_data(
-        dataset_name="third",
+        dataset_name="fifa4",
         size_postfix=15,
         epoch_sample_size=4_000,
-        number_of_adv_validators=int(1_000_000 * 0.05),
+        number_of_adv_validators=int(1_000_000 * 0.25),
         number_of_validators=1_000_000,
         dist_compression_size=8,
-        diff_cluster_size=3,
+        diff_cluster_size=2,
         iteration=10,
-        train_weight=0.7,
-        val_weight=0.2,
+        slot_capture=False,
+        train_weight=0.8,
+        val_weight=0.19,
     )
