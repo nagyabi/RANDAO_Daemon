@@ -188,9 +188,7 @@ class ValueIteration:
             self.values = {0: {0.0: {}}}
             for attack_string in self.attack_strings:
                 self.values[0][0.0][attack_string] = 0.0
-            self.diff_to_dist = {
-                1: {0.0: base(self.alpha, self.dist_compression_size)}
-            }
+            self.diff_to_dist = {1: {0.0: base(self.alpha, self.dist_compression_size)}}
         self.build_trees()
 
     def iteration(self) -> None:
@@ -218,7 +216,11 @@ class ValueIteration:
                 base += (
                     pre[as_H]
                     + self.base_values[self.iteration_num - 1][base_string_e_plus_2]
-                    + (0 if self.slot_capture else base_string_e_plus_2.attack_string.count("A"))
+                    + (
+                        0
+                        if self.slot_capture
+                        else base_string_e_plus_2.attack_string.count("A")
+                    )
                 )
 
             true_diffs[base_string_e_plus_1] = true_diff / len(self.base_strings)
@@ -267,17 +269,21 @@ class ValueIteration:
                 for base_string_e_plus_2 in self.base_strings:
                     value_to_prob[
                         self.base_values[self.iteration_num - 1][base_string_e_plus_2]
-                        + (0 if self.slot_capture else base_string_e_plus_2.attack_string.count("A"))
+                        + (
+                            0
+                            if self.slot_capture
+                            else base_string_e_plus_2.attack_string.count("A")
+                        )
                     ] += 1 / len(self.base_strings)
 
                 new: dict[float, float] = defaultdict(float)
                 for v, prob in value_to_prob.items():
                     for n_prob, val in [
                         (1 - self.alpha, 0.0),
-                        (self.alpha, 1.0 + diff),
+                        (self.alpha, float(not self.slot_capture) + diff),
                     ]:
                         new[v + val] += prob * n_prob
-                
+
                 if not self.slot_capture:
                     value_to_prob = new
                     new = defaultdict(float)
@@ -380,7 +386,7 @@ def main():
         number_of_validators=1_000_000,
         dist_compression_size=8,
         diff_cluster_size=2,
-        slot_capture=False,
+        slot_capture=True,
     )
     value_iteration.value_iterate(10)
     # rand_as = value_iteration.attack_strings[10]

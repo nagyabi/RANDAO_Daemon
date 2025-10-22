@@ -153,10 +153,10 @@ def split_data(
 
     def convert_base_string(base_string: AttackStringVotes):
         attack_string = [1 if ch == "A" else 0 for ch in base_string.attack_string]
-        return (attack_string, base_string.votes)
+        return (attack_string, [float(v) for v in base_string.votes])
 
     def base_to_json(base_string: AttackStringVotes):
-        value = ite_base_values[base_string]
+        value = float(ite_base_values[base_string])
         return [*convert_base_string(base_string), value]
 
     diffs = set(end_string_to_diff[iteration].values())
@@ -225,15 +225,15 @@ def split_data(
 
 if __name__ == "__main__":
     split_data(
-        dataset_name="fifa4",
+        dataset_name="capt_small4",
         size_postfix=15,
         epoch_sample_size=4_000,
         number_of_adv_validators=int(1_000_000 * 0.25),
         number_of_validators=1_000_000,
         dist_compression_size=8,
         diff_cluster_size=2,
-        iteration=10,
-        slot_capture=False,
+        iteration=2,
+        slot_capture=True,
         train_weight=0.8,
         val_weight=0.19,
     )

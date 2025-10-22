@@ -185,7 +185,7 @@ Response:
 }
 ```
 
-### `GET randao/`
+### `POST randao/`
 Returns the epoch string and votes corresponding to the input's 32 long canonical strings contains characters "N" and "C" corresponding to the slots of `epoch`. "N" denotes a noncanonical slot, while "C" a canonical.
 Request:
 ```json

@@ -21,3 +21,5 @@ weight_up_zero_class_options:
 epochs: 400
 save_every: 5
 infer_rounds: 50000
+slot_capture: false
+warmup_rounds: 10

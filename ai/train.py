@@ -59,17 +59,15 @@ def train(
         DATASET_FOLDER,
         f"adv={number_of_adv_validators},all={number_of_validators}",
     )
-    
+
     indexing_path = os.path.join(similar_dataset_folder, "index.json")
     with open(indexing_path, "r") as f:
         index_data: list[dict[str, Any]] = json.load(f)
-    matching = [
-        entry for entry in index_data
-        if entry["name"] == dataset_name
-    ][0]
-    assert matching.get("slot_capture", False) == slot_capture, f"Slot capture type ({slot_capture}) should match for dataset {dataset_name}."
-    
-    
+    matching = [entry for entry in index_data if entry["name"] == dataset_name][0]
+    assert (
+        matching.get("slot_capture", False) == slot_capture
+    ), f"Slot capture type ({slot_capture}) should match for dataset {dataset_name}."
+
     save_dir = os.path.join(
         MODEL_FOLDER,
         model_name,
@@ -207,16 +205,18 @@ def train(
     with open(metrics_path, "w") as f:
         json.dump(history, f, indent=2)
 
-    
     plot_path = os.path.join(save_dir, "train.png")
     plt.figure(figsize=(8, 6))
 
     epochs = list(history["train_loss"].keys())
-    plt.plot(epochs, list(history["train_loss"].values()), label="Train Loss", marker="o")
+    plt.plot(
+        epochs, list(history["train_loss"].values()), label="Train Loss", marker="o"
+    )
 
-    
     epochs = list(history["val_loss"].keys())
-    plt.plot(epochs, list(history["val_loss"].values()), label="Validation Loss", marker="o")
+    plt.plot(
+        epochs, list(history["val_loss"].values()), label="Validation Loss", marker="o"
+    )
 
     plt.title("Training and Validation Loss")
     plt.xlabel("Epoch")
@@ -227,7 +227,7 @@ def train(
     plt.savefig(plot_path, dpi=300)
     plt.close()
 
-    #print(f"Loss plot saved to {save_path}")
+    # print(f"Loss plot saved to {save_path}")
 
     metadata_path = os.path.join(save_dir, "metadata.json")
     now = datetime.now()
@@ -244,16 +244,15 @@ def train(
     }
     with open(metadata_path, "w") as f:
         json.dump(metadata, f, indent=2)
-    
+
     print("Training complete. Metrics saved at:", metrics_path)
 
 
-
 if __name__ == "__main__":
-    dataset_name = "fifa4"
+    dataset_name = "capt_small4"
     alpha = 0.25
     train(
-        model_name="maki",
+        model_name="capturer_101",
         number_of_adv_validators=int(1_000_000 * alpha),
         number_of_validators=1_000_000,
         dataset_name=dataset_name,
@@ -263,12 +262,12 @@ if __name__ == "__main__":
         lr=1e-4,
         epochs=500,
         save_every=5,
-        slot_capture=False,
+        slot_capture=True,
         zero_class_mult=1.8,
     )
-    
+
     train(
-        model_name="maki",
+        model_name="capturer_101",
         number_of_adv_validators=int(1_000_000 * alpha),
         number_of_validators=1_000_000,
         dataset_name=dataset_name,
@@ -278,5 +277,5 @@ if __name__ == "__main__":
         lr=5e-5,
         epochs=500,
         save_every=5,
-        slot_capture=False,
+        slot_capture=True,
     )

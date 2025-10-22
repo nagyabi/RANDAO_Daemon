@@ -103,8 +103,10 @@ class Engine:
                     assert prop.block.votes == 0.0
                     new_blocks[prop.block.slot] = prop.block
 
-                assert not votes # This restriction is not necessary, but does not violate correctness if the action transformer passes
-                    
+                assert (
+                    not votes
+                )  # This restriction is not necessary, but does not violate correctness if the action transformer passes
+
         else:
             for prop in proposed:
                 assert prop.block.slot not in new_blocks

@@ -277,11 +277,11 @@ def infer(
         else:
             epoch_e_plus_one, votes_e_plus_one = (epoch_string(alpha), votes())
         if i % 500 == 0:
-           print(
-               sum(measurements) / len(measurements) / 32,
-               "-",
-               sum(sacrifices) / len(sacrifices),
-           )
+            print(
+                sum(measurements) / len(measurements) / 32,
+                "-",
+                sum(sacrifices) / len(sacrifices),
+            )
     assert len(measurements) == num_rounds
     assert len(sacrifices) == num_rounds
     return sum(measurements) / len(measurements)
@@ -337,13 +337,13 @@ def infer_slot_capture(
     )
     votes.grind(votes_sample)
     epoch_e = epoch_string(alpha)
-    
+
     dataset_path = dist_path = os.path.join(
         DATASET_FOLDER,
         f"adv={number_of_adv_validators},all={number_of_validators}",
         dataset,
     )
-    
+
     dist_path = os.path.join(
         dataset_path,
         "dist.pkl",
@@ -353,15 +353,15 @@ def infer_slot_capture(
     diff_values_path = os.path.join(dataset_path, "diff_values.pkl")
     with open(diff_values_path, "rb") as f:
         diff_values: list[float] = pickle.load(f)
-    
+
     def eval_data(data: EvalEntry[ApproximatedDistribution]) -> float:
         if not data.distributions:
             return data.const_min
         distr = max_dists(list(data.distributions.values()))
         return distr.max_const(data.const_min).expected_value()
-    
+
     measurements: list[int] = []
-    
+
     for r in tqdm(range(num_rounds)):
         votes_e = votes()
         assert np.isclose(sum(votes_e), 32 * alpha)
@@ -369,8 +369,8 @@ def infer_slot_capture(
         votes_e_plus_one = votes()
 
         # generator = np.random.default_rng(seed=0)
-        
-        #sacrifices: list[int] = []
+
+        # sacrifices: list[int] = []
         for i in range(warmup_rounds):
             attack_string = epoch_e[-size_postfix:] + "." + epoch_e_plus_one[0]
             alphas = votes_e[-size_postfix:]
@@ -382,7 +382,7 @@ def infer_slot_capture(
             if all(tree is None for tree in trees.values()):
                 epoch_e, votes_e = epoch_e_plus_one, votes_e_plus_one
                 epoch_e_plus_one, votes_e_plus_one = (epoch_string(alpha), votes())
-                #easurements.append(epoch_e.count("A"))
+                # easurements.append(epoch_e.count("A"))
                 # sacrifices.append(0)
                 continue
             min_slot = min([slot for slot, tree in trees.items() if tree is not None])
@@ -474,14 +474,15 @@ def infer_slot_capture(
                                 else 0
                             )
                         else:
-                            val = float("inf") if knowledge[new_knowledge][0][0] == "A" else 0.0
-                        
+                            val = (
+                                float("inf")
+                                if knowledge[new_knowledge][0][0] == "A"
+                                else 0.0
+                            )
+
                         evaled_knowledge[new_knowledge] = ApproximatedDistribution(
                             np.array(
-                                [
-                                    val
-                                ]
-                                * dist_len,
+                                [val] * dist_len,
                                 dtype=np.float64,
                             )
                         )  #
@@ -502,7 +503,9 @@ def infer_slot_capture(
                     sacrifice_func=lambda _: 0,
                 )
 
-                best_link = max(tree.links, key=lambda link: eval_data(link.data[printer]))
+                best_link = max(
+                    tree.links, key=lambda link: eval_data(link.data[printer])
+                )
                 actions = best_link.actions
                 transformer.append(actions)
 
@@ -521,10 +524,10 @@ def infer_slot_capture(
                     raise e
                 reset_tree(trees)
 
-            #sac = sacrifice(printer)
-            #reward = epoch_e.count("A") - sac
-            #measurements.append(reward)
-            #sacrifices.append(sac)
+            # sac = sacrifice(printer)
+            # reward = epoch_e.count("A") - sac
+            # measurements.append(reward)
+            # sacrifices.append(sac)
 
             while transformer.slot < Slot(32, 1):
                 propose_actions, vote_actions = transformer.progress()
@@ -541,7 +544,7 @@ def infer_slot_capture(
             engine_reward = epoch_e[:min_slot].count("A") + len(
                 [c for c in canonicals if c < 32 and epoch_e[c] == "A"]
             )
-            #assert engine_reward == reward
+            # assert engine_reward == reward
 
             epoch_e = epoch_e_plus_one
             votes_e = votes_e_plus_one
@@ -549,32 +552,34 @@ def infer_slot_capture(
                 epoch_e_plus_one, votes_e_plus_one = knowledge[printer]
             else:
                 epoch_e_plus_one, votes_e_plus_one = (epoch_string(alpha), votes())
-        
+
         measurements.append(int(epoch_e_plus_one[0] == "A"))
-        if r % 500 == 0:
+        if r % 2000 == 0:
             print(
                 sum(measurements) / len(measurements),
-                #"-",
-                #sum(sacrifices) / len(sacrifices),
+                # "-",
+                # sum(sacrifices) / len(sacrifices),
             )
-        #assert len(measurements) == warmup_rounds
-        #assert len(sacrifices) == warmup_rounds
+        # assert len(measurements) == warmup_rounds
+        # assert len(sacrifices) == warmup_rounds
     return sum(measurements) / len(measurements)
+
 
 if __name__ == "__main__":
     deprecated_commits = get_commit_and_parents(
         read_depracated(),
     )
 
-    res = infer(
+    res = infer_slot_capture(
         number_of_validators=1_000_000,
         number_of_adv_validators=int(0.25 * 1_000_000),
-        dataset="fifa4",
+        dataset="fifa3",
         diff_clusters=2,
         size_postfix=15,
         num_rounds=400000,
         deprecated_commits=deprecated_commits,
         votes_sample=5000,
-        #warmup_rounds=10,
+        warmup_rounds=30,
+        # warmup_rounds=10,
     )
     print(f"{res=}")

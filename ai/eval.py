@@ -232,10 +232,10 @@ def plot_predictions(
 
 
 if __name__ == "__main__":
-    dataset_name = "fifa3"
-    number_of_adv_validators = int(1_000_000 * 0.2)
+    dataset_name = "capt_small4"
+    number_of_adv_validators = int(1_000_000 * 0.25)
     number_of_validators = 1_000_000
-    variant = DiffTask(2) # BaseTask()  # ValueTask(2, "H")
+    variant = DiffTask(2)  # BaseTask()  # ValueTask(2, "H")
     deprecated_commits = get_commit_and_parents(
         read_depracated(),
     )
@@ -258,5 +258,5 @@ if __name__ == "__main__":
         input_size=15,
         variant=variant,
         batch_size=32,
-        task="train",
+        task="val",
     )

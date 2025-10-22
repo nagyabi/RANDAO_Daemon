@@ -104,7 +104,7 @@ def compress_distribution(
     Compresses a uniform distribution to a smaller distribution
     E.g. distribution=[0, 1, 3, 6], out_size=2 -> np.array([0.5, 4.5], dtype=np.float64)
     """
-    #assert out_size <= len(distribution), f"{out_size=} {distribution=}"
+    # assert out_size <= len(distribution), f"{out_size=} {distribution=}"
     if out_size == len(distribution):
         return np.array(distribution, dtype=np.float64)
     result: list[float] = []
@@ -148,9 +148,8 @@ def binom_compressed(
     dist = compress_distribution(vals, size, inp_probs=probs)
     return ApproximatedDistribution(distribution=dist)
 
-def slot_capture_dist(
-    alpha: float, size: int
-) -> ApproximatedDistribution:
+
+def slot_capture_dist(alpha: float, size: int) -> ApproximatedDistribution:
     budget = alpha * size
     i = size - 1
     result: list[float] = [0.0] * size
@@ -163,7 +162,7 @@ def slot_capture_dist(
             budget = 0
         i -= 1
     return ApproximatedDistribution(distribution=np.array(result, dtype=np.float32))
-            
+
 
 if __name__ == "__main__":
     print(slot_capture_dist(0.25, 8))
