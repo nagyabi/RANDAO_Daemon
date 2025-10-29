@@ -1,12 +1,10 @@
 from collections import defaultdict
-from dataclasses import dataclass
 from typing import cast
 from simulation.engine import Action, Block, ProposeBlock, Vote
 from tree.utils import ActionSlot, ActionType, Slot, VoteInterval
 from utils import EPSILON, PROPOSER_BOOST
 
 
-@dataclass
 class ActionTransformer:
     def __init__(
         self,

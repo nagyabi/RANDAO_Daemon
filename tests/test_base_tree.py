@@ -103,7 +103,9 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
 
                 to_check.append(todos[index])
             for link in node.links:
-                assert all(act.slot <= link.node.slot for act in link.actions)
+                assert all(node.slot <= act.slot <= link.node.slot for act in link.actions)
+                #if node.slot < link.node.slot:
+                #    assert all(node.slot < act.slot for act in link.actions), f"{node.slot=}\n{link.printer=}\n{link.actions}"
                 todos.append(
                     (
                         link.node,

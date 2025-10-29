@@ -91,8 +91,13 @@ class Slot:
         if self.num == other.num:
             return self.phase <= other.phase
         return self.num < other.num
+    
+    def __lt__(self, other: "Slot") -> bool:
+        if self.num == other.num:
+            return self.phase < other.phase
+        return self.num < other.num
 
-    def __add__(self, other: int) -> "Slot":
+    def progress(self) -> "Slot":
         return Slot(self.num + self.phase, (self.phase + 1) % 1)
 
 

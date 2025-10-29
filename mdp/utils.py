@@ -14,10 +14,11 @@ def cut_to_attack_string(two_epoch: str, size_postfix: int, size_prefix: int) ->
 def all_known(before: str, printer: int, slot: int, slot_0: int) -> set[str]:
     result: set[str] = set()
 
-    rest = before[slot - slot_0 :]
+    rest = before[slot - slot_0 :] # 32 - slot_0 - slot + slot_0 = 32 - slot
     l_rest = len(before) - len(printer)
 
     fr = slot - slot_0 - len(printer)
+    # l_rest - fr = len(before) - slot + slot_0 = 32 - slot
     assert fr >= 0
     for cfg in range(1 << l_rest):
         print_rest = bin(cfg)[2:].rjust(l_rest, "0").replace("1", "C").replace("0", "N")

@@ -51,6 +51,16 @@ docker run --rm \
     bash -c "git config --global --add safe.directory /srv && python3 -m create_model default.yaml"
 ```
 
+Running model
+```bash
+docker run --rm \
+    --gpus all \
+    -v $(pwd):/srv \
+    -p 8001:8001 \
+    randaodaemon:latest \
+    bash -c "git config --global --add safe.directory /srv && python3 -m main config.yaml"
+```
+
 ## API Specification
 
 The server in itself is not standalone. While we implemented the [simulation](https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ&start_radio=1) servers, we encourage the user to implement it to their own use case (i.e. independent simulation). RANDAO Daemon requires an endpoint serving data about the (simulated) blockchain. After which it can return which action to execute (e.g. where to vote or how to build a block).
