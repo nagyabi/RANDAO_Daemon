@@ -98,7 +98,7 @@ class Slot:
         return self.num < other.num
 
     def progress(self) -> "Slot":
-        return Slot(self.num + self.phase, (self.phase + 1) % 1)
+        return Slot(self.num + self.phase, (self.phase + 1) % 2)
 
 
 @dataclass

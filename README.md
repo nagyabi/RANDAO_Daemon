@@ -51,14 +51,9 @@ docker run --rm \
     bash -c "git config --global --add safe.directory /srv && python3 -m create_model default.yaml"
 ```
 
-Running model
+Running server
 ```bash
-docker run --rm \
-    --gpus all \
-    -v $(pwd):/srv \
-    -p 8001:8001 \
-    randaodaemon:latest \
-    bash -c "git config --global --add safe.directory /srv && python3 -m main config.yaml"
+sudo docker run --rm --gpus all -v $(pwd):/srv -p 8001:8001 --network host randaodaemon:latest bash -c "git config --global --add safe.directory /srv && uvicorn main:app --host 0.0.0.0 --port 8001"
 ```
 
 ## API Specification

@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from enum import Enum
 import json
+import logging
 import os
 import pickle
 from typing import Any, Sequence
@@ -46,7 +47,7 @@ class BackEnd:
         self.number_of_adv_validators: int = self.run["number_of_adv_validators"]
         self.diff_clusters: int = self.run["diff_cluster_size"]
 
-        self.actions: dict[int, dict[str, Any]] = {}  # slot ->
+        # self._actions: dict[int, dict[str, Any]] = {}  # slot ->
         self.knowledge: dict[int, dict[str, Epoch]] = {}
 
         # self.slot: int | None = None
@@ -113,7 +114,7 @@ class BackEnd:
         self.engine: Engine | None = None
         self.action_transformer: ActionTransformer | None = None
         self.printer: str = ""
-        self.actions: dict[Slot, list[dict[str, Any]]] = {}
+        self._actions: dict[Slot, list[dict[str, Any]]] = {}
         self.evaled_knowledge: dict[str, ApproximatedDistribution] = {}
         self.status = Status.STARTED
         
@@ -194,6 +195,7 @@ class BackEnd:
         slot = resp_json["slot"]
         assert type(slot) is int
         self.slot = Slot(slot, 0)
+        self.start_slot = slot
         self.head_slot = slot - 1
 
         self.epoch = slot // 32
@@ -204,6 +206,7 @@ class BackEnd:
 
         relative_slot = slot % 32
         self.trees: dict[int, BaseNode[ApproximatedDistribution] | None] | None = None
+        self.tree = None
         # self.tree_slot = None
         if 32 - self.size_postfix <= relative_slot:
             assert self.epoch + 1 in self.epoch_strings
@@ -222,6 +225,8 @@ class BackEnd:
 
             if viable_slots:
                 self.min_slot = min(viable_slots)
+                with open("actions.txt", "a") as f:
+                    f.write(f"{self.min_slot=}")
                 # self.tree_slot = min(viable_slots) + slot_0
                 self.tree = self.trees[self.min_slot]
                 self.printer = "C" * (self.min_slot - (32 - len(self.before)))
@@ -282,11 +287,14 @@ class BackEnd:
             ]
             
             self.evaled_knowledge = {}
+            if self.slot.num // 32 > self.start_slot // 32: # TODO: DELETE: DEBUGGING
+                with open("printers.txt", "a", encoding="utf-8") as f:
+                    f.write(f"[{self.slot.num // 32 - 1}] {self.printer}\n")
             if viable_slots:
                 # self.tree_slot = min(viable_slots) + slot_0
                 self.min_slot = min(viable_slots)
                 self.tree = self.trees[self.min_slot]
-                slot = Slot(self.slot - self.slot_0, self.slot.phase)
+                slot = Slot(self.slot.num - self.slot_0, self.slot.phase)
                 # start_slot = slot
                 self.action_transformer = ActionTransformer(
                     base_slot=self.min_slot - 1,
@@ -297,50 +305,60 @@ class BackEnd:
                     + self.epoch_strings[self.epoch + 1].epoch_string[0],
                 
                 )
+                
                 self.printer = "C" * (self.min_slot - (32 - len(self.before)))
 
                 while slot < self.tree.slot:
                     if slot.phase == 0:
-                        new_actions[slot] = [
-                            {
-                                "type": "propose",
-                                "slot": slot.num,
-                                "parent": slot.num - 1,
-                            }
-                        ]
+                        if self.epoch_strings[self.epoch].epoch_string[slot.num % 32] == "A":
+                            new_actions[slot] = [
+                                {
+                                    "action": "propose",
+                                    "slot": slot.num,
+                                    "parent": slot.num - 1,
+                                    "comment": 0,
+                                }
+                            ]
                         self.head_slot = slot.num
                     else:
                         new_actions[slot] = [
                             {
-                                "type": "vote",
+                                "action": "vote",
                                 "from_slot": slot.num,
-                                "to_slot": slot.num - 1,
+                                "to_slot": slot.num,
+                                "amount": round(self.committee_size * self.epoch_strings[slot.num // 32].votes[slot.num % 32]),
+                                "comment": 1,
                             }
                         ]
 
-                    slot += 1
-
+                    slot = slot.progress()
+            else:
+                self.printer = ""
         new_actions[self.slot] = new_actions.get(self.slot, [])
         if self.tree is None or (self.tree.reduced and self.action_transformer.slot >= Slot(32, 1)):
             if self.slot.phase == 0:
-                new_actions[self.slot].append(
-                    {
-                        "type": "propose",
-                        "slot": self.slot.num,
-                        "parent": self.head_slot,
-                    }
-                )
+                epoch = self.slot.num // 32
+                if self.epoch_strings[epoch].epoch_string[self.slot.num % 32] == "A":
+                    new_actions[self.slot].append(
+                        {
+                            "action": "propose",
+                            "slot": self.slot.num,
+                            "parent": self.head_slot,
+                            "comment": 2,
+                        }
+                    )
                 self.head_slot = self.slot.num # TODO: WATCH OUT FOR SETTING IT ELSEWHERE
             else:
                 new_actions[self.slot].append(
                     {
-                        "type": "vote",
+                        "action": "vote",
                         "from_slot": self.slot.num,
                         "to_slot": self.head_slot,
-                        "amount": self.number_of_adv_validators,
+                        "amount": round(self.committee_size * self.epoch_strings[self.slot.num // 32].votes[self.slot.num % 32]),
+                        "comment": 3,
                     }
                 )
-        else: # if self.slot not in self.actions:
+        else: # if self.slot not in self._actions:
             bin_e_plus_one = torch.tensor(
                 [1 if ch == "A" else 0 for ch in self.epoch_strings[self.epoch + 1].epoch_string][-self.size_postfix:]
             ).to(self.device)
@@ -356,9 +374,9 @@ class BackEnd:
                 )
                 needs_knowledge = {("C" * (32 - len(self.before))) + k for k in needs_knowledge}
                 assert all(len(k) == 32 for k in needs_knowledge) # TODO: DELETE
-                needs_knowledge -= set(self.knowledge[self.epoch])
+                needs_knowledge -= set(self.knowledge.get(self.epoch, {}))
                 self.request_knowledge(self.epoch, list(needs_knowledge))
-                assert all(k in self.knowledge[self.epoch] for k in needs_knowledge), f"{self.epoch=}\n{self.epoch_strings[self.epoch]=}\n{self.epoch_strings[self.epoch+1]=}\n{self.knowledge[self.epoch]=}\n{needs_knowledge=}"
+                assert all(k in self.knowledge[self.epoch] for k in needs_knowledge), f"{self.epoch=}\n{self.slot=}\n{self.epoch_strings[self.epoch]=}\n{self.epoch_strings[self.epoch+1]=}\n{len(self.knowledge[self.epoch])=}\n{len(needs_knowledge)=}"
                 
             
                 bin_arr = []
@@ -416,40 +434,54 @@ class BackEnd:
 
                 best_link = max(self.tree.links, key=lambda link: BackEnd.__eval_data(link.data[self.printer]))
                 actions = best_link.actions
+                with open("act_transformer.txt", "a") as f:
+                    for act in actions:
+                        f.write(f"{act}\n")
                 self.action_transformer.append(actions)
                 self.printer = (self.printer + best_link.printer)[:len(self.before)]
                 self.tree = best_link.node
             
-            propose, votes = self.action_transformer.progress()
-            for prop in propose:
-                new_actions[self.slot].append(
-                    {
-                        "type": "propose",
-                        "slot": self.slot_0 + prop.block.slot,
-                        "parent": self.slot_0 + prop.block.parent_slot,
-                    }
-                )
-                # self.head_slot = self.slot_0 + prop.block.slot
-            
-            for vote in votes:
-                new_actions[self.slot].append(
-                    {
-                        "type": "vote",
-                        "from_slot": self.slot_0 + vote.from_slot,
-                        "to_slot": self.slot_0 + vote.to_slot,
-                        "amount": int(self.number_of_adv_validators * vote.amount),
-                    }
-                )
-            
-            self.head_slot = self.slot_0 + self.action_transformer.head
+            if slot.num >= self.min_slot:
+                propose, votes = self.action_transformer.progress()
+                for prop in propose:
+                    new_actions[self.slot].append(
+                        {
+                            "action": "propose",
+                            "slot": self.slot_0 + prop.block.slot,
+                            "parent": self.slot_0 + prop.block.parent_slot,
+                            "comment": 4,
+                        }
+                    )
+                    # self.head_slot = self.slot_0 + prop.block.slot
+                
+                for vote in votes:
+                    #self.epoch_strings[self.slot // 32].votes[self.slot % 32]
+                    new_actions[self.slot].append(
+                        {
+                            "action": "vote",
+                            "from_slot": self.slot_0 + vote.from_slot,
+                            "to_slot": self.slot_0 + vote.to_slot,
+                            "amount": int(self.committee_size * vote.amount),
+                            "comment": 5,
+                        }
+                    )
+                
+                self.head_slot = self.slot_0 + self.action_transformer.head
             
 
         for sl, acts in new_actions.items():
-            self.actions[sl] = self.actions.get(sl, []) + acts
+            self._actions[sl] = self._actions.get(sl, []) + acts
         
-        self.slot = self.slot.progress()
+        
         self.status = Status.READY
-        return self.actions[self.slot]
+        result = self._actions[self.slot]
+        
+        with open("actions.txt", "a") as f:
+            for a in result:
+                f.write(f"[{self.slot.num},{self.slot.phase}] {a}\n")
+        self.slot = self.slot.progress()
+        
+        return result
     
     def actions(self, slot: Slot) -> list[dict[str, Any]] | None:
-        return self.actions.get(slot)
+        return self._actions.get(slot)

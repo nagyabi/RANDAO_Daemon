@@ -1,4 +1,3 @@
-import argparse
 import logging
 import queue
 from sys import argv
@@ -18,18 +17,7 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s",
 )
 
-parser = argparse.ArgumentParser(
-    description="Run RANDAO Daemon server with a config file."
-)
-
-parser.add_argument(
-    "config",
-    type=str,
-    help="Path to the configuration file",
-)
-args = parser.parse_args()
-
-config_path: str = args.config
+config_path: str = "config.yaml"
 with open(config_path, "r") as f:
     config: dict = yaml.safe_load(f)
 
@@ -45,17 +33,13 @@ backend = BackEnd(config["run_path"], config)
 
 
 def view_loop():
-    logging.debug("VIEW LOOP STARTED")
     actions: dict[Slot, list[dict]] = {}
     slot: Slot | None = None
     slot_to_subcribe_urls: dict[Slot, str] = {}
     while True:
         try:
-            # logging.debug("TRYING TO GET ANYTHING")
             method, data, response_queue = front_queue.get(block=False)
-            logging.debug("I GOT ANYTHING")
             if method in ["start", "stop", "advance"]:
-                logging.debug("Got that")
                 back_queue.put(method)
                 response_queue.put({"status": "ok"})
             elif method == "slot":
@@ -101,6 +85,7 @@ def view_loop():
             if desc == "slot":
                 slot = data
             elif desc == "actions":
+                
                 s, a = data
                 assert type(s) is Slot
                 assert type(a) is list
@@ -109,9 +94,10 @@ def view_loop():
                 if s in slot_to_subcribe_urls:
                     try:
                         url = f'{slot_to_subcribe_urls[s]}'
+                        # logging.debug(f"SENDING {s=}, {a=} to {url=}")
                         payload = {
                             "slot": s.num,
-                            "phase": s.phase,
+                            "phase": "vote" if s.phase else "propose",
                             "actions": a,
                         }
                         response = requests.post(url, json=payload, timeout=0.1)
@@ -128,13 +114,14 @@ def back_loop():
             method = back_queue.get()
             if method == "start":
                 backend.start()
-                back_back_queue.put("slot", backend.slot)
+                back_back_queue.put(("slot", backend.slot))
             elif method == "stop":
                 backend.stop()
             elif method == "advance":
+                slot = backend.slot
                 actions = backend.progress()
-                back_back_queue.put("slot", backend.slot)
-                back_back_queue.put(("actions", (backend.slot, actions)))
+                back_back_queue.put(("slot", backend.slot))
+                back_back_queue.put(("actions", (slot, actions)))
         
         except Exception as e:
             # response_queue.put({"status": "error", "message": str(e)})
@@ -148,10 +135,8 @@ write_key: str = api["write"]
 
 @app.get("/start")
 def start():
-    logging.debug("YUHUU2")
     response = queue.Queue()
     front_queue.put(("start", None, response))
-    logging.debug("YUHUU")
     answer = response.get()
     response.task_done()
     return answer
@@ -180,14 +165,13 @@ def actions(payload: dict):
     response.task_done()
     return answer
 
-if __name__ == "__main__":
-    threading.Thread(target=view_loop, daemon=True).start()
-    threading.Thread(target=back_loop, daemon=True).start()
+# if __name__ == "__main__":
+threading.Thread(target=view_loop, daemon=True).start()
+threading.Thread(target=back_loop, daemon=True).start()
 
 
-    uvicorn.run(
-        "main:app",
-        host="0.0.0.0",
-        port=8001,
-        reload=True,
-    )
+    #uvicorn.run(
+    #    "main:app",
+    #    host="0.0.0.0",
+    #    port=8001,
+    #)
