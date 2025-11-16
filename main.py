@@ -100,7 +100,7 @@ def view_loop():
                             "phase": "vote" if s.phase else "propose",
                             "actions": a,
                         }
-                        response = requests.post(url, json=payload, timeout=0.1)
+                        response = requests.post(url, json=payload, timeout=2.5)
                         response.raise_for_status()
                     except Exception:
                         logging.error("ERROR\n\n:"+traceback.format_exc())

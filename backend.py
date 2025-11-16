@@ -18,7 +18,7 @@ from mdp.utils import all_known
 from simulation.action_transformer import ActionTransformer
 from simulation.engine import Action, Block, Engine, ProposeBlock
 from tree.tree import generate_tree, union_tree
-from tree.utils import BaseNode, EvalEntry, Slot
+from tree.utils import ActionSlot, BaseNode, EvalEntry, Slot
 from utils import DATASET_FOLDER, get_commit_and_parents, read_depracated
 
 
@@ -155,7 +155,7 @@ class BackEnd:
             "input": canon_strings,
         }
         url = f"{self.source_url}/randao"
-        response = requests.post(url, timeout=0.5, json=payload)
+        response = requests.post(url, timeout=4.5, json=payload)
 
         response.raise_for_status()
         resp_json: dict = response.json()
@@ -208,6 +208,9 @@ class BackEnd:
         self.trees: dict[int, BaseNode[ApproximatedDistribution] | None] | None = None
         self.tree = None
         # self.tree_slot = None
+        self.historic_action_transformer = None
+        self.historic_actions: list[ActionSlot] = []
+        self.produced_actions: dict[Slot, Action] = {}
         if 32 - self.size_postfix <= relative_slot:
             assert self.epoch + 1 in self.epoch_strings
             self.attack_string = (
@@ -222,15 +225,25 @@ class BackEnd:
             viable_slots = [
                 slot for slot, tree in self.trees.items() if tree is not None
             ]
-
+            
+            
             if viable_slots:
                 self.min_slot = min(viable_slots)
-                with open("actions.txt", "a") as f:
-                    f.write(f"{self.min_slot=}")
+                with open("min_slots.txt", "a") as f: # TODO: DELETE
+                    f.write(f"[{self.slot.num//32}] {self.min_slot=}\n")
                 # self.tree_slot = min(viable_slots) + slot_0
                 self.tree = self.trees[self.min_slot]
                 self.printer = "C" * (self.min_slot - (32 - len(self.before)))
                 self.action_transformer = ActionTransformer(
+                    base_slot=self.min_slot - 1,
+                    slot=self.min_slot,
+                    alphas=self.epoch_strings[self.epoch].votes[self.min_slot:],
+                    attack_string=self.epoch_strings[self.epoch].epoch_string[self.min_slot:]
+                    + "."
+                    + self.epoch_strings[self.epoch + 1].epoch_string[0],
+                )
+                # TODO: REMOVE:
+                self.historic_action_transformer = ActionTransformer(
                     base_slot=self.min_slot - 1,
                     slot=self.min_slot,
                     alphas=self.epoch_strings[self.epoch].votes[self.min_slot:],
@@ -290,11 +303,27 @@ class BackEnd:
             if self.slot.num // 32 > self.start_slot // 32: # TODO: DELETE: DEBUGGING
                 with open("printers.txt", "a", encoding="utf-8") as f:
                     f.write(f"[{self.slot.num // 32 - 1}] {self.printer}\n")
+            
+            if self.historic_action_transformer is not None:
+                self.historic_action_transformer.append(self.historic_actions)
+                
+                reproduced_actions: dict[Slot, ActionSlot] = {}
+                while self.historic_action_transformer.slot < Slot(32, 1):
+                    sl = self.historic_action_transformer.slot
+                    propose_actions, vote_actions = self.historic_action_transformer.progress()
+                    reproduced_actions[sl] = (propose_actions, vote_actions)
+                assert reproduced_actions == self.produced_actions, f"{reproduced_actions=}\n{self.produced_actions=}"
+            
+            self.historic_action_transformer = None
+            self.historic_actions = []
+            self.produced_actions = {}
             if viable_slots:
                 # self.tree_slot = min(viable_slots) + slot_0
                 self.min_slot = min(viable_slots)
+                with open("min_slots.txt", "a") as f:
+                    f.write(f"[{self.slot.num//32}] {self.min_slot=}\n")
                 self.tree = self.trees[self.min_slot]
-                slot = Slot(self.slot.num - self.slot_0, self.slot.phase)
+                
                 # start_slot = slot
                 self.action_transformer = ActionTransformer(
                     base_slot=self.min_slot - 1,
@@ -303,12 +332,22 @@ class BackEnd:
                     attack_string=self.epoch_strings[self.epoch].epoch_string[self.min_slot:]
                     + "."
                     + self.epoch_strings[self.epoch + 1].epoch_string[0],
-                
+                )
+                # TODO: REMOVE:
+                self.historic_action_transformer = ActionTransformer(
+                    base_slot=self.min_slot - 1,
+                    slot=self.min_slot,
+                    alphas=self.epoch_strings[self.epoch].votes[self.min_slot:],
+                    attack_string=self.epoch_strings[self.epoch].epoch_string[self.min_slot:]
+                    + "."
+                    + self.epoch_strings[self.epoch + 1].epoch_string[0],
                 )
                 
                 self.printer = "C" * (self.min_slot - (32 - len(self.before)))
-
-                while slot < self.tree.slot:
+                
+                slot = self.slot
+                tree_slot = Slot(self.tree.slot.num + self.slot_0, self.tree.slot.phase)
+                while slot < tree_slot:
                     if slot.phase == 0:
                         if self.epoch_strings[self.epoch].epoch_string[slot.num % 32] == "A":
                             new_actions[slot] = [
@@ -359,6 +398,7 @@ class BackEnd:
                     }
                 )
         else: # if self.slot not in self._actions:
+            
             bin_e_plus_one = torch.tensor(
                 [1 if ch == "A" else 0 for ch in self.epoch_strings[self.epoch + 1].epoch_string][-self.size_postfix:]
             ).to(self.device)
@@ -415,11 +455,16 @@ class BackEnd:
                                 dtype=np.float64,
                             )
                         )
+                        #logging.debug(f"{new_knowledge} => {self.knowledge[self.epoch][new_knowledge].epoch_string}")
+                        #logging.debug(f"{self.evaled_knowledge[new_knowledge]=}")
+                        #logging.debug(f"{len(self.evaled_knowledge)=}")
+                        #logging.debug(f"{list(self.all_dist[0].distribution)=}")
                 
                 def dists(state: str):
+                    pref = "C" * (32 - len(self.before)) + state[:len(self.before)]
                     return (
-                        self.evaled_knowledge[state[:len(self.before)]]
-                        if state[:len(self.before)] in self.knowledge[self.epoch]
+                        self.evaled_knowledge[pref]
+                        if pref in self.knowledge[self.epoch]
                         else self.all_dist[diff]
                     )
                 
@@ -434,6 +479,7 @@ class BackEnd:
 
                 best_link = max(self.tree.links, key=lambda link: BackEnd.__eval_data(link.data[self.printer]))
                 actions = best_link.actions
+                self.historic_actions.extend(actions)
                 with open("act_transformer.txt", "a") as f:
                     for act in actions:
                         f.write(f"{act}\n")
@@ -441,8 +487,12 @@ class BackEnd:
                 self.printer = (self.printer + best_link.printer)[:len(self.before)]
                 self.tree = best_link.node
             
+            if self.tree.reduced:
+                assert not self.tree.links
+            
             if slot.num >= self.min_slot:
                 propose, votes = self.action_transformer.progress()
+                self.produced_actions[slot] = (propose, votes)
                 for prop in propose:
                     new_actions[self.slot].append(
                         {
@@ -472,6 +522,16 @@ class BackEnd:
         for sl, acts in new_actions.items():
             self._actions[sl] = self._actions.get(sl, []) + acts
         
+        if self.epoch_strings[self.slot.num // 32].epoch_string[self.slot.num % 32] == "A" and self.slot.num % 32 == 0 and self.slot.phase == 0 and self.tree is not None and not self._actions.get(self.slot):
+            self._actions[self.slot] = [
+                {
+                    "action": "propose",
+                    "slot": self.slot.num,
+                    "parent": self.head_slot,
+                    "comment": 6,
+                }
+            ]
+            self.head_slot = self.slot.num
         
         self.status = Status.READY
         result = self._actions[self.slot]

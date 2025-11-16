@@ -276,7 +276,7 @@ def infer(
             epoch_e_plus_one, votes_e_plus_one = knowledge[printer]
         else:
             epoch_e_plus_one, votes_e_plus_one = (epoch_string(alpha), votes())
-        if i % 500 == 0:
+        if i % 10 == 0:
             print(
                 sum(measurements) / len(measurements) / 32,
                 "-",
