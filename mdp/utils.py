@@ -1,9 +1,11 @@
 from typing import Sequence
 import numpy as np
 
+from utils import SLOTS_PER_EPOCH
+
 
 def epoch_string(alpha: float) -> str:
-    return "".join(["A" if ch == 1 else "H" for ch in np.random.binomial(1, alpha, 32)])
+    return "".join(["A" if ch == 1 else "H" for ch in np.random.binomial(1, alpha, SLOTS_PER_EPOCH)])
 
 
 def cut_to_attack_string(two_epoch: str, size_postfix: int, size_prefix: int) -> str:
@@ -14,11 +16,11 @@ def cut_to_attack_string(two_epoch: str, size_postfix: int, size_prefix: int) ->
 def all_known(before: str, printer: str, slot: int, slot_0: int) -> set[str]:
     result: set[str] = set()
 
-    rest = before[slot - slot_0 :]  # 32 - slot_0 - slot + slot_0 = 32 - slot
+    rest = before[slot - slot_0 :]  # SLOTS_PER_EPOCH - slot_0 - slot + slot_0 = SLOTS_PER_EPOCH - slot
     l_rest = len(before) - len(printer)
 
     fr = slot - slot_0 - len(printer)
-    # l_rest - fr = len(before) - slot + slot_0 = 32 - slot
+    # l_rest - fr = len(before) - slot + slot_0 = SLOTS_PER_EPOCH - slot
     assert fr >= 0
     for cfg in range(1 << l_rest):
         print_rest = bin(cfg)[2:].rjust(l_rest, "0").replace("1", "C").replace("0", "N")

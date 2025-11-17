@@ -20,7 +20,7 @@ from tree.utils import (
     Slot,
     fork_between,
 )
-from utils import EPSILON, PROPOSER_BOOST
+from utils import EPSILON, PROPOSER_BOOST, SLOTS_PER_EPOCH
 
 
 def base_tree(
@@ -31,7 +31,7 @@ def base_tree(
 
     before, after = attack_string.split(".")
     whole = before + after
-    slot = 32 - len(before)
+    slot = SLOTS_PER_EPOCH - len(before)
     if before.count("H") == 0:
         if before.count("A") == 0:
             return BaseNode(
@@ -134,13 +134,13 @@ def base_tree(
                 sum(votes[i : len(before)])
                 > len(before) - h - sum(votes[h : len(before)]) + EPSILON
             ):
-                start_and_privpub_to_dest_strong[(slot + i, False)].append((32, False))
+                start_and_privpub_to_dest_strong[(slot + i, False)].append((SLOTS_PER_EPOCH, False))
             if (
                 1 < h
                 and sum(votes[i : len(before)])
                 > len(before) - h + 1 - sum(votes[h - 1 : len(before)]) + EPSILON
             ):
-                start_and_privpub_to_dest_strong[(slot + i, True)].append((32, False))
+                start_and_privpub_to_dest_strong[(slot + i, True)].append((SLOTS_PER_EPOCH, False))
     if not start_and_privpub_to_dest_strong:
         return None
 
@@ -346,12 +346,12 @@ def base_tree(
             prev_h = True
         elif prev_h:
             prev_h = False
-            if sl < 32 or not is_weak:
+            if sl < SLOTS_PER_EPOCH or not is_weak:
                 adv_starts.append(sl)
 
     if is_weak:
-        adv_starts.append(32)
-    adv_starts.append(32 * 2)  # making sure the interval is big enough and closed
+        adv_starts.append(SLOTS_PER_EPOCH)
+    adv_starts.append(SLOTS_PER_EPOCH * 2)  # making sure the interval is big enough and closed
     # adv_starts = sorted(list(set(adv_starts)))
 
     # TODO: ONLY THOSE STARTS WHERE ITS AN ATTACK STRING FROM THERE, SO VALID INNER REGRET
@@ -449,7 +449,7 @@ def base_tree(
         )
         ind_of_possib = 0
         for adv_start, adv_start_end in zip(adv_starts[:-1], adv_starts[1:]):
-            if previous[adv_start] if adv_start < 32 else True:
+            if previous[adv_start] if adv_start < SLOTS_PER_EPOCH else True:
                 adv_start_to_cluster[adv_start] = []
 
             while (
@@ -663,7 +663,7 @@ def generate_tree(
     assert len(before) + len(after) - 1 == len(alphas)
     result: dict[int, BaseNode | None] = {}
     for ind in range(1, len(before) + 1):
-        result[32 - ind] = base_tree(
+        result[SLOTS_PER_EPOCH - ind] = base_tree(
             f"{before[-ind:]}.{after}",
             alphas=alphas[len(alphas) - ind - (len(after) - 1) :],
             previous={k: bool(v) for k, v in result.items()},
@@ -700,30 +700,3 @@ def reset_tree(trees: dict[int, BaseNode | None]) -> None:
     for tree in trees.values():
         if tree is not None:
             reset_tree(tree)
-
-
-if __name__ == "__main__":
-    # n = 10
-    attack_string = "AHH.A"
-    trees = generate_tree(
-        attack_string, alphas=[0.4351] * len(attack_string.split(".")[0])
-    )
-    trees[min(trees)].print()
-    # print({k: bool(v) for k, v in trees.items()})
-    # tr = base_tree("A" * n + "HA.", alphas=[0.34] * (n + 2), previous={**{i: True for i in range(30-n, 30)}, **{30: False, 31: True}})
-    # tr.print()
-    """
-    hr = honest_region(
-        attack_string="AHH.A",
-        alphas=[0.321] * 4,
-        slot=29,
-        previous={30: False, 31: False},
-        pub_printer="N",
-        index_of_priv=0,
-        index_of_pub=1,
-        current_honest_cluster=1,
-        is_confident=False,
-    )
-    
-    hr.first.print()
-    """

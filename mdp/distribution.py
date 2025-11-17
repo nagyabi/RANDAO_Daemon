@@ -4,7 +4,7 @@ from scipy.stats import binom
 from typing import Protocol, Sequence, TypeVar
 import numpy as np
 
-from utils import EPSILON
+from utils import EPSILON, SLOTS_PER_EPOCH
 
 
 class DistributionLike(Protocol):
@@ -137,7 +137,7 @@ def compress_distribution(
 def binom_compressed(
     alpha: float, size: int, diff: float = 0.0
 ) -> ApproximatedDistribution:
-    binomial = binom.pmf(np.arange(32), 32 - 1, alpha)
+    binomial = binom.pmf(np.arange(SLOTS_PER_EPOCH), SLOTS_PER_EPOCH - 1, alpha)
 
     val_to_prob: dict[float, float] = defaultdict(float)
     for i, prob in enumerate(binomial):

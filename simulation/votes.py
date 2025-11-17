@@ -5,17 +5,17 @@ import random
 import numpy as np
 from tqdm import tqdm
 
-from utils import CACHE_FOLDER
+from utils import CACHE_FOLDER, SLOTS_PER_EPOCH
 
 
 def votes(num_of_all: int, num_of_adv: int) -> list[float]:
     """
-    Returns numpy array lenght of 32 with alphas
+    Returns numpy array lenght of SLOTS_PER_EPOCH with alphas
     """
     array = np.zeros(num_of_all)
     array[:num_of_adv] = 1
     array = np.random.permutation(array)
-    limits = [(i * num_of_all) // 32 for i in range(32)] + [num_of_all]
+    limits = [(i * num_of_all) // SLOTS_PER_EPOCH for i in range(SLOTS_PER_EPOCH)] + [num_of_all]
     return [
         float(np.sum(array[i:j]) / (j - i)) for i, j in zip(limits[:-1], limits[1:])
     ]

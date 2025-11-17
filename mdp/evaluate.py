@@ -10,6 +10,7 @@ from mdp.distribution import (
 )
 from tree.tree import generate_tree, union_tree
 from tree.utils import BaseLink, BaseNode, EvalEntry
+from utils import SLOTS_PER_EPOCH
 
 
 def evaluate(
@@ -21,7 +22,7 @@ def evaluate(
     sacrifice_func: Callable[[str], int] | None = None,
 ):
     before, _ = attack_string.split(".")
-    slot_0 = 32 - len(before)
+    slot_0 = SLOTS_PER_EPOCH - len(before)
     l_bef = len(before)
 
     def sacrifice(printer: str) -> int:
@@ -149,4 +150,4 @@ if __name__ == "__main__":
     distr = distr.max_const(eval_entry.const_min)
     exp_val = distr.expected_value()
     print(exp_val)
-    print(exp_val / 32 * 100)
+    print(exp_val / SLOTS_PER_EPOCH * 100)

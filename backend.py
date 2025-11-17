@@ -19,7 +19,7 @@ from simulation.action_transformer import ActionTransformer
 from simulation.engine import Action, Block, Engine, ProposeBlock
 from tree.tree import generate_tree, union_tree
 from tree.utils import ActionSlot, BaseNode, EvalEntry, Slot
-from utils import DATASET_FOLDER, get_commit_and_parents, read_depracated
+from utils import DATASET_FOLDER, SLOTS_PER_EPOCH, get_commit_and_parents, read_depracated
 
 
 @dataclass
@@ -43,7 +43,7 @@ class BackEnd:
 
         self.size_postfix: int = self.run["size_postfix"]
         self.number_of_validators: int = self.run["number_of_validators"]
-        self.committee_size: int = self.number_of_validators // 32
+        self.committee_size: int = self.number_of_validators // SLOTS_PER_EPOCH
         self.number_of_adv_validators: int = self.run["number_of_adv_validators"]
         self.diff_clusters: int = self.run["diff_cluster_size"]
 
@@ -131,10 +131,10 @@ class BackEnd:
         if success:
             epoch_string = data["epoch_string"]
             assert type(epoch_string) is str
-            assert len(epoch_string) == 32
+            assert len(epoch_string) == SLOTS_PER_EPOCH
             attestation = data["attestations"]
             assert type(attestation) is list
-            assert len(attestation) == 32
+            assert len(attestation) == SLOTS_PER_EPOCH
             assert all(type(a) is int for a in attestation)
             epoch = Epoch(
                 epoch_string=epoch_string,
@@ -146,7 +146,7 @@ class BackEnd:
         if e not in self.knowledge:
             self.knowledge[e] = {}
 
-        assert all(len(canon) == 32 for canon in canon_strings)
+        assert all(len(canon) == SLOTS_PER_EPOCH for canon in canon_strings)
 
         payload = {
             "epoch": e,
@@ -167,15 +167,15 @@ class BackEnd:
             if entry["success"]:
                 outcome = entry["outcome"]
                 assert type(outcome) is str
-                assert len(outcome) == 32
+                assert len(outcome) == SLOTS_PER_EPOCH
                 assert set(outcome).issubset("CN")
                 es = entry["epoch_string"]
                 assert type(es) is str
-                assert len(es) == 32
+                assert len(es) == SLOTS_PER_EPOCH
                 assert set(es).issubset("AH")
                 attestations = entry["attestations"]
                 assert type(attestations) is list
-                assert len(attestations) == 32
+                assert len(attestations) == SLOTS_PER_EPOCH
                 assert all(type(v) is int for v in attestations)
                 self.knowledge[e][outcome] = Epoch(
                     es, [v / self.committee_size for v in attestations]
@@ -198,18 +198,18 @@ class BackEnd:
         self.start_slot = slot
         self.head_slot = slot - 1
 
-        self.epoch = slot // 32
-        self.slot_0 = self.epoch * 32
+        self.epoch = slot // SLOTS_PER_EPOCH
+        self.slot_0 = self.epoch * SLOTS_PER_EPOCH
         self.request_epoch(self.epoch)
         assert self.epoch in self.epoch_strings
         self.request_epoch(self.epoch + 1)
 
-        relative_slot = slot % 32
+        relative_slot = slot % SLOTS_PER_EPOCH
         self.trees: dict[int, BaseNode[ApproximatedDistribution] | None] | None = None
         self.tree = None
         self.historic_actions: list[ActionSlot] = []
         self.produced_actions: dict[Slot, Action] = {}
-        if 32 - self.size_postfix <= relative_slot:
+        if SLOTS_PER_EPOCH - self.size_postfix <= relative_slot:
             assert self.epoch + 1 in self.epoch_strings
             self.attack_string = (
                 self.epoch_strings[self.epoch].epoch_string[relative_slot:]
@@ -227,7 +227,7 @@ class BackEnd:
             if viable_slots:
                 self.min_slot = min(viable_slots)
                 self.tree = self.trees[self.min_slot]
-                self.printer = "C" * (self.min_slot - (32 - len(self.before)))
+                self.printer = "C" * (self.min_slot - (SLOTS_PER_EPOCH - len(self.before)))
                 self.action_transformer = ActionTransformer(
                     base_slot=self.min_slot - 1,
                     slot=self.min_slot,
@@ -260,15 +260,15 @@ class BackEnd:
     def progress(self) -> list[dict[str, Any]]:  # self.slot -> A
         assert self.status == Status.READY
         self.status = Status.ERROR
-        relative_slot = self.slot.num % 32
-        e = self.slot.num // 32
+        relative_slot = self.slot.num % SLOTS_PER_EPOCH
+        e = self.slot.num // SLOTS_PER_EPOCH
 
         new_actions: dict[Slot, list[dict[str, Any]]] = {}
 
-        if relative_slot == 32 - self.size_postfix and self.slot.phase == 0:
+        if relative_slot == SLOTS_PER_EPOCH - self.size_postfix and self.slot.phase == 0:
             # self.trees = None
-            self.epoch = self.slot.num // 32
-            self.slot_0 = self.epoch * 32
+            self.epoch = self.slot.num // SLOTS_PER_EPOCH
+            self.slot_0 = self.epoch * SLOTS_PER_EPOCH
             self.tree = None
             # self.tree_slot = None
             self.request_epoch(e + 1)
@@ -305,14 +305,14 @@ class BackEnd:
                     + self.epoch_strings[self.epoch + 1].epoch_string[0],
                 )
 
-                self.printer = "C" * (self.min_slot - (32 - len(self.before)))
+                self.printer = "C" * (self.min_slot - (SLOTS_PER_EPOCH - len(self.before)))
 
                 slot = self.slot
                 tree_slot = Slot(self.tree.slot.num + self.slot_0, self.tree.slot.phase)
                 while slot < tree_slot:
                     if slot.phase == 0:
                         if (
-                            self.epoch_strings[self.epoch].epoch_string[slot.num % 32]
+                            self.epoch_strings[self.epoch].epoch_string[slot.num % SLOTS_PER_EPOCH]
                             == "A"
                         ):
                             new_actions[slot] = [
@@ -331,8 +331,8 @@ class BackEnd:
                                 "to_slot": slot.num,
                                 "amount": round(
                                     self.committee_size
-                                    * self.epoch_strings[slot.num // 32].votes[
-                                        slot.num % 32
+                                    * self.epoch_strings[slot.num // SLOTS_PER_EPOCH].votes[
+                                        slot.num % SLOTS_PER_EPOCH
                                     ]
                                 ),
                             }
@@ -343,11 +343,11 @@ class BackEnd:
                 self.printer = ""
         new_actions[self.slot] = new_actions.get(self.slot, [])
         if self.tree is None or (
-            self.tree.reduced and self.action_transformer.slot >= Slot(32, 1)
+            self.tree.reduced and self.action_transformer.slot >= Slot(SLOTS_PER_EPOCH, 1)
         ):
             if self.slot.phase == 0:
-                epoch = self.slot.num // 32
-                if self.epoch_strings[epoch].epoch_string[self.slot.num % 32] == "A":
+                epoch = self.slot.num // SLOTS_PER_EPOCH
+                if self.epoch_strings[epoch].epoch_string[self.slot.num % SLOTS_PER_EPOCH] == "A":
                     new_actions[self.slot].append(
                         {
                             "action": "propose",
@@ -366,8 +366,8 @@ class BackEnd:
                         "to_slot": self.head_slot,
                         "amount": round(
                             self.committee_size
-                            * self.epoch_strings[self.slot.num // 32].votes[
-                                self.slot.num % 32
+                            * self.epoch_strings[self.slot.num // SLOTS_PER_EPOCH].votes[
+                                self.slot.num % SLOTS_PER_EPOCH
                             ]
                         ),
                     }
@@ -391,12 +391,12 @@ class BackEnd:
                     self.before,
                     self.printer,
                     self.tree.slot.num + self.tree.slot.phase,
-                    32 - len(self.before),
+                    SLOTS_PER_EPOCH - len(self.before),
                 )
                 needs_knowledge = {
-                    ("C" * (32 - len(self.before))) + k for k in needs_knowledge
+                    ("C" * (SLOTS_PER_EPOCH - len(self.before))) + k for k in needs_knowledge
                 }
-                assert all(len(k) == 32 for k in needs_knowledge)  # TODO: DELETE
+                assert all(len(k) == SLOTS_PER_EPOCH for k in needs_knowledge)  # TODO: DELETE
                 needs_knowledge -= set(self.knowledge.get(self.epoch, {}))
                 self.request_knowledge(self.epoch, list(needs_knowledge))
                 assert all(
@@ -453,7 +453,7 @@ class BackEnd:
                         )
 
                 def dists(state: str):
-                    pref = "C" * (32 - len(self.before)) + state[: len(self.before)]
+                    pref = "C" * (SLOTS_PER_EPOCH - len(self.before)) + state[: len(self.before)]
                     return (
                         self.evaled_knowledge[pref]
                         if pref in self.knowledge[self.epoch]
@@ -495,7 +495,6 @@ class BackEnd:
                     # self.head_slot = self.slot_0 + prop.block.slot
 
                 for vote in votes:
-                    # self.epoch_strings[self.slot // 32].votes[self.slot % 32]
                     new_actions[self.slot].append(
                         {
                             "action": "vote",
@@ -511,9 +510,9 @@ class BackEnd:
             self._actions[sl] = self._actions.get(sl, []) + acts
 
         if (
-            self.epoch_strings[self.slot.num // 32].epoch_string[self.slot.num % 32]
+            self.epoch_strings[self.slot.num // SLOTS_PER_EPOCH].epoch_string[self.slot.num % SLOTS_PER_EPOCH]
             == "A"
-            and self.slot.num % 32 == 0
+            and self.slot.num % SLOTS_PER_EPOCH == 0
             and self.slot.phase == 0
             and self.tree is not None
             and not self._actions.get(self.slot)

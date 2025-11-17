@@ -10,7 +10,7 @@ from tree.utils import (
     Slot,
     VoteInterval,
 )
-from utils import EPSILON, PROPOSER_BOOST
+from utils import EPSILON, PROPOSER_BOOST, SLOTS_PER_EPOCH
 
 
 class VoteChecker:
@@ -176,8 +176,8 @@ def honest_region(
         if before[i] == "A":
             break
         last_h = i
-    assert slot + last_h < 32, f"{slot=} {last_h=}"
-    assert slot + last_h == 31 or previous[slot + last_h + 1]
+    assert slot + last_h < SLOTS_PER_EPOCH, f"{slot=} {last_h=}"
+    assert slot + last_h == SLOTS_PER_EPOCH - 1 or previous[slot + last_h + 1]
     last_as: list[int] = []
     for i, st in enumerate(
         whole[last_h + 1 :], start=last_h + 1
@@ -185,7 +185,7 @@ def honest_region(
         if st == "H":
             break
         last_as.append(i)
-    last_as = [a for a in last_as if slot + a + 1 >= 32 or previous[slot + a + 1]]
+    last_as = [a for a in last_as if slot + a + 1 >= SLOTS_PER_EPOCH or previous[slot + a + 1]]
 
     def is_viable(case: VoteChecker) -> bool:
         while case.current_index < last_h:

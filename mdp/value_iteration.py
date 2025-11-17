@@ -22,7 +22,7 @@ from simulation.votes import VoteSimulator
 from tree.tree import generate_tree, reset_tree, union_tree
 from tree.utils import BaseNode
 
-from utils import CACHE_FOLDER, get_cache_folder, read_depracated
+from utils import CACHE_FOLDER, SLOTS_PER_EPOCH, get_cache_folder, read_depracated
 
 
 @dataclass(frozen=True)
@@ -261,7 +261,7 @@ class ValueIteration:
             print(f"{diff} => {value}")
 
         if self.iteration_num > 1:
-            N = 32 - 1 - self.size_postfix
+            N = SLOTS_PER_EPOCH - 1 - self.size_postfix
             binomial = binom.pmf(np.arange(N + 1), N, self.alpha)
             self.diff_to_dist[self.iteration_num] = {}
             for diff in diffs:
@@ -320,7 +320,7 @@ class ValueIteration:
                 ]
                 if viable_slots:
                     min_slot = min(viable_slots)
-                    base_printer = "C" * (min_slot - (32 - len(before)))
+                    base_printer = "C" * (min_slot - (SLOTS_PER_EPOCH - len(before)))
                     evaluate(
                         attack_string=attack_string.attack_string,
                         trees=trees,

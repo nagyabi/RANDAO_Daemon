@@ -6,6 +6,7 @@ from simulation.action_transformer import ActionTransformer
 from tree.tree import generate_tree, union_tree
 from tree.utils import ActionSlot, BaseNode, Slot
 from simulation.engine import Engine
+from utils import SLOTS_PER_EPOCH
 
 
 same_alpha_non_rec_arguments = [
@@ -109,7 +110,7 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
     # slot_0 = 32 - len(before)
     # slot_end = 31 + len(after)
     for slot_0, tree in trees.items():
-        new_before = before[len(before) - max(32 - slot_0, 0) :]
+        new_before = before[len(before) - max(SLOTS_PER_EPOCH - slot_0, 0) :]
         if tree is None:
             continue
         todos: list[tuple[BaseNode, list[ActionSlot], str]] = [(tree, [], "")]
@@ -147,7 +148,7 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
                     {
                         slot: alpha
                         for slot, alpha in enumerate(
-                            alphas[len(alphas) - max(32 - slot_0, 0) :], start=slot_0
+                            alphas[len(alphas) - max(SLOTS_PER_EPOCH - slot_0, 0) :], start=slot_0
                         )
                     }
                 ),
@@ -155,7 +156,7 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
                     {
                         i: st
                         for i, st in enumerate(
-                            new_before + after, start=32 - len(new_before)
+                            new_before + after, start=SLOTS_PER_EPOCH - len(new_before)
                         )
                     }
                 ),
@@ -164,7 +165,7 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
                     {
                         slot: alpha
                         for slot, alpha in enumerate(
-                            alphas[len(alphas) - max(32 - slot_0, 0) :], start=slot_0
+                            alphas[len(alphas) - max(SLOTS_PER_EPOCH - slot_0, 0) :], start=slot_0
                         )
                     }
                 ),
@@ -173,13 +174,13 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
             transformer = ActionTransformer(
                 base_slot=slot_0 - 1,
                 slot=slot_0,
-                alphas=(alphas[len(alphas) - max(32 - slot_0, 0) :]),
+                alphas=(alphas[len(alphas) - max(SLOTS_PER_EPOCH - slot_0, 0) :]),
                 attack_string=new_before + "." + after,
             )
 
             transformer.append(actions)
 
-            max_slot = max(*[act.slot for act in actions], Slot(32 - 1, 1))
+            max_slot = max(*[act.slot for act in actions], Slot(SLOTS_PER_EPOCH - 1, 1))
 
             while engine.slot <= max_slot:
                 try:
@@ -206,5 +207,5 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
                     for slot in range(slot_0, engine.slot.num + 1)
                 ]
             )
-            assert len(printer) >= 32 - slot_0
+            assert len(printer) >= SLOTS_PER_EPOCH - slot_0
             assert real_printer.startswith(printer)

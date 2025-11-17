@@ -13,7 +13,7 @@ from simulation.action_transformer import ActionTransformer
 from simulation.votes import VoteSimulator
 from tree.tree import generate_tree, reset_tree, union_tree
 from tree.utils import BaseNode, EvalEntry, Slot
-from utils import DATASET_FOLDER, get_commit_and_parents, read_depracated
+from utils import DATASET_FOLDER, SLOTS_PER_EPOCH, get_commit_and_parents, read_depracated
 from simulation.engine import Engine
 
 
@@ -67,7 +67,7 @@ def infer(
     votes.grind(votes_sample)
     epoch_e = epoch_string(alpha)
     votes_e = votes()
-    assert np.isclose(sum(votes_e), 32 * alpha)
+    assert np.isclose(sum(votes_e), SLOTS_PER_EPOCH * alpha)
     epoch_e_plus_one = epoch_string(alpha)
     votes_e_plus_one = votes()
 
@@ -128,7 +128,7 @@ def infer(
                 {
                     slot: owner
                     for slot, owner in enumerate(
-                        before[min_slot - (32 - l_bef) :] + after, start=min_slot
+                        before[min_slot - (SLOTS_PER_EPOCH - l_bef) :] + after, start=min_slot
                     )
                 }
             ),
@@ -144,14 +144,14 @@ def infer(
             base_slot=min_slot - 1,
             slot=min_slot,
             alphas=(votes_e[min_slot:]),
-            attack_string=before[min_slot - (32 - l_bef) :] + "." + after,
+            attack_string=before[min_slot - (SLOTS_PER_EPOCH - l_bef) :] + "." + after,
         )
 
         def sacrifice(printer: str) -> int:
             assert len(printer) >= l_bef
             return sum([a == "A" and p == "N" for a, p in zip(before, printer)])
 
-        slot_0 = 32 - l_bef
+        slot_0 = SLOTS_PER_EPOCH - l_bef
         general_prefix = "C" * (min_slot - slot_0)
 
         knowledge: dict[str, tuple[str, list[float]]] = {}
@@ -236,7 +236,7 @@ def infer(
             printer = (printer + best_link.printer)[:l_bef]
             tree = best_link.node
             try:
-                while transformer.slot < min(tree.slot, Slot(32, 1)):
+                while transformer.slot < min(tree.slot, Slot(SLOTS_PER_EPOCH, 1)):
                     propose_actions, vote_actions = transformer.progress()
                     engine = engine.progress(propose_actions, vote_actions)
             except Exception as e:
@@ -253,7 +253,7 @@ def infer(
         measurements.append(reward)
         sacrifices.append(sac)
 
-        while transformer.slot < Slot(32, 1):
+        while transformer.slot < Slot(SLOTS_PER_EPOCH, 1):
             propose_actions, vote_actions = transformer.progress()
             engine = engine.progress(propose_actions, vote_actions)
 
@@ -266,7 +266,7 @@ def infer(
             head = engine.blocks[head].parent_slot
 
         engine_reward = epoch_e[:min_slot].count("A") + len(
-            [c for c in canonicals if c < 32 and epoch_e[c] == "A"]
+            [c for c in canonicals if c < SLOTS_PER_EPOCH and epoch_e[c] == "A"]
         )
         assert engine_reward == reward
 
@@ -278,7 +278,7 @@ def infer(
             epoch_e_plus_one, votes_e_plus_one = (epoch_string(alpha), votes())
         if i % 10 == 0:
             print(
-                sum(measurements) / len(measurements) / 32,
+                sum(measurements) / len(measurements) / SLOTS_PER_EPOCH,
                 "-",
                 sum(sacrifices) / len(sacrifices),
             )
@@ -364,7 +364,7 @@ def infer_slot_capture(
 
     for r in tqdm(range(num_rounds)):
         votes_e = votes()
-        assert np.isclose(sum(votes_e), 32 * alpha)
+        assert np.isclose(sum(votes_e), SLOTS_PER_EPOCH * alpha)
         epoch_e_plus_one = epoch_string(alpha)
         votes_e_plus_one = votes()
 
@@ -402,7 +402,7 @@ def infer_slot_capture(
                     {
                         slot: owner
                         for slot, owner in enumerate(
-                            before[min_slot - (32 - l_bef) :] + after, start=min_slot
+                            before[min_slot - (SLOTS_PER_EPOCH - l_bef) :] + after, start=min_slot
                         )
                     }
                 ),
@@ -418,10 +418,10 @@ def infer_slot_capture(
                 base_slot=min_slot - 1,
                 slot=min_slot,
                 alphas=(votes_e[min_slot:]),
-                attack_string=before[min_slot - (32 - l_bef) :] + "." + after,
+                attack_string=before[min_slot - (SLOTS_PER_EPOCH - l_bef) :] + "." + after,
             )
 
-            slot_0 = 32 - l_bef
+            slot_0 = SLOTS_PER_EPOCH - l_bef
             general_prefix = "C" * (min_slot - slot_0)
 
             knowledge: dict[str, tuple[str, list[float]]] = {}
@@ -512,7 +512,7 @@ def infer_slot_capture(
                 printer = (printer + best_link.printer)[:l_bef]
                 tree = best_link.node
                 try:
-                    while transformer.slot < min(tree.slot, Slot(32, 1)):
+                    while transformer.slot < min(tree.slot, Slot(SLOTS_PER_EPOCH, 1)):
                         propose_actions, vote_actions = transformer.progress()
                         engine = engine.progress(propose_actions, vote_actions)
                 except Exception as e:
@@ -529,7 +529,7 @@ def infer_slot_capture(
             # measurements.append(reward)
             # sacrifices.append(sac)
 
-            while transformer.slot < Slot(32, 1):
+            while transformer.slot < Slot(SLOTS_PER_EPOCH, 1):
                 propose_actions, vote_actions = transformer.progress()
                 engine = engine.progress(propose_actions, vote_actions)
 
@@ -542,7 +542,7 @@ def infer_slot_capture(
                 head = engine.blocks[head].parent_slot
 
             engine_reward = epoch_e[:min_slot].count("A") + len(
-                [c for c in canonicals if c < 32 and epoch_e[c] == "A"]
+                [c for c in canonicals if c < SLOTS_PER_EPOCH and epoch_e[c] == "A"]
             )
             # assert engine_reward == reward
 
