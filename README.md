@@ -23,7 +23,7 @@ dataset_name: randao
 train_weight: 0.8 # Size of epoch_sample_size to be included in the training dataset
 val_weight: 0.15 # Size of epoch_sample_size to be included in the val dataset
 model_name: daemon
-train_rounds: 3 # Number of trains started / task
+train_rounds: 3 # Number of trains started each task
 batch_size: 32
 lr: 0.0001 # learning rate
 weight_up_zero_class_options: # hyperparameters of one task
@@ -33,16 +33,24 @@ weight_up_zero_class_options: # hyperparameters of one task
 epochs: 400 # length of training
 save_every: 5 # intervals of saving the models
 infer_rounds: 50000 # number of rounds during simulation
+slot_capture: false # must be set to false, currently not supported for server setup
+warmup_rounds: 10 # number of epochs before the slot we wish to `capture`
 ```
 
 Ensure you have installed [NVIDIA Toolchain](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
 
-Build docker:
+### Build docker
 ```bash
 docker build -t randaodaemon:latest .
 ```
 
-Precomputate your models:
+
+### Precomputate your models
+
+Precomputation produces a run yaml file under `.runs` folder. The key `inference_result` holds the number of proposed blocks on average during the simulation. Additionally it produces every model necessary to run the server.
+
+WARNING: The repo folder is mounted even for server setup. For the offline precomputation the model can be saved in the `.models` folder.
+
 ```bash
 docker run --rm \
     --gpus all \
@@ -51,19 +59,25 @@ docker run --rm \
     bash -c "git config --global --add safe.directory /srv && python3 -m create_model default.yaml"
 ```
 
-Running server
+### Running server
+
+This phase is only necessary if you wish to verify independently the performance of the produced model and do not trust the simulation. 
+
+If you wish not to mount the repo, you must rebuild the docker with the extra row `COPY . .` and start it without the `-v $(pwd):/srv` flag.
+
+In [config.yaml](./config.yaml) provide the path of the run yaml file produced in the previous step.
+
 ```bash
-sudo docker run --rm --gpus all -v $(pwd):/srv -p 8001:8001 --network host randaodaemon:latest bash -c "git config --global --add safe.directory /srv && uvicorn main:app --host 0.0.0.0 --port 8001"
+docker run --rm --gpus all -v $(pwd):/srv -p 8001:8001 --network host randaodaemon:latest bash -c "git config --global --add safe.directory /srv && uvicorn main:app --host 0.0.0.0 --port 8001"
 ```
 
 ## API Specification
 
-The server in itself is not standalone. While we implemented the [simulation](https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ&start_radio=1) servers, we encourage the user to implement it to their own use case (i.e. independent simulation). RANDAO Daemon requires an endpoint serving data about the (simulated) blockchain. After which it can return which action to execute (e.g. where to vote or how to build a block).
+The server in itself is not standalone. While we implemented the [blockchain simulation](https://github.com/nagyabi/ethereum_simulation) servers, you are welcome to independently verify our results. RANDAO Daemon requires an endpoint serving data about the (simulated) blockchain. After which it can return which action to execute (e.g. where to vote or how to build a block).
 
 ### `GET /start`
-The server will request information necessary for the `attack`. The server is ready.
+The server will request information necessary for the ``attack``. The server is ready.
 
-```
 Response:
 ```json
 {
@@ -72,7 +86,7 @@ Response:
 ```
 
 ### `GET /stop`
-Stops the ``attack`.
+Stops the ``attack``.
 Response:
 ```json
 {
@@ -80,23 +94,10 @@ Response:
 }
 ```
 
-### `GET /slot`
-Returns the slot.
-
-Response:
-```json
-{
-  "status": "ok",
-  "slot": 12,
-  "phase": "vote"
-}
-```
-Phase can be either "propose" or "vote".
-
 ### `GET /advance`
 Advances the slot to the next slot number and to the next phase.
-"propose" -> "vote"
-"vote" -> "propose" - slot := slot + 1
+`propose` -> `vote`
+`vote` -> `propose` - slot := slot + 1
 
 Response:
 ```json
@@ -143,14 +144,6 @@ Expected response:
 Response in case the server is still computing for the slot:
 ```json
 {
-  "status": "processing",
-  "message": "Server is busy computing actions for this slot"
-}
-```
-
-Response in case a future slot. (Note that this is a valid use-case, because the server is capable of planning ahead.)
-```json
-{
   "status": "pending",
   "message": "Data does not exists for this slot"
 }
@@ -191,7 +184,7 @@ Response:
 ```
 
 ### `POST randao/`
-Returns the epoch string and votes corresponding to the input's 32 long canonical strings contains characters "N" and "C" corresponding to the slots of `epoch`. "N" denotes a noncanonical slot, while "C" a canonical.
+Returns the epoch string and votes corresponding to the input's 32 long canonical strings contains characters "N" and "C" corresponding to the slots of `epoch`. "N" denotes a noncanonical (i.e. missed or reorged) slot, while "C" a canonical (proposed).
 Request:
 ```json
 {

@@ -1,12 +1,10 @@
 import logging
 import queue
-from sys import argv
 import threading
 import traceback
 from typing import Any
 from fastapi import FastAPI
 import requests
-import uvicorn
 import yaml
 
 from backend import BackEnd
@@ -94,7 +92,6 @@ def view_loop():
                 if s in slot_to_subcribe_urls:
                     try:
                         url = f'{slot_to_subcribe_urls[s]}'
-                        # logging.debug(f"SENDING {s=}, {a=} to {url=}")
                         payload = {
                             "slot": s.num,
                             "phase": "vote" if s.phase else "propose",
@@ -165,13 +162,5 @@ def actions(payload: dict):
     response.task_done()
     return answer
 
-# if __name__ == "__main__":
 threading.Thread(target=view_loop, daemon=True).start()
 threading.Thread(target=back_loop, daemon=True).start()
-
-
-    #uvicorn.run(
-    #    "main:app",
-    #    host="0.0.0.0",
-    #    port=8001,
-    #)
