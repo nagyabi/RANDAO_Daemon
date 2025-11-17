@@ -72,7 +72,25 @@ same_alpha_non_rec_arguments = [
     ),
     ("AAAH.A", [0.248224, 0.251456, 0.250688, 0.248928]),
     ("AAH.A", [0.251456, 0.250688, 0.248928]),
-    ("AHAAAHHHHAHHHA.H", [0.399136, 0.401696, 0.398336, 0.395136, 0.398208, 0.396384, 0.399776, 0.393216, 0.40656, 0.40128, 0.40368, 0.399552, 0.397984, 0.396832]),
+    (
+        "AHAAAHHHHAHHHA.H",
+        [
+            0.399136,
+            0.401696,
+            0.398336,
+            0.395136,
+            0.398208,
+            0.396384,
+            0.399776,
+            0.393216,
+            0.40656,
+            0.40128,
+            0.40368,
+            0.399552,
+            0.397984,
+            0.396832,
+        ],
+    ),
 ]
 
 
@@ -104,8 +122,10 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
 
                 to_check.append(todos[index])
             for link in node.links:
-                assert all(node.slot <= act.slot <= link.node.slot for act in link.actions)
-                #if node.slot < link.node.slot:
+                assert all(
+                    node.slot <= act.slot <= link.node.slot for act in link.actions
+                )
+                # if node.slot < link.node.slot:
                 #    assert all(node.slot < act.slot for act in link.actions), f"{node.slot=}\n{link.printer=}\n{link.actions}"
                 todos.append(
                     (

@@ -14,7 +14,7 @@ def cut_to_attack_string(two_epoch: str, size_postfix: int, size_prefix: int) ->
 def all_known(before: str, printer: str, slot: int, slot_0: int) -> set[str]:
     result: set[str] = set()
 
-    rest = before[slot - slot_0 :] # 32 - slot_0 - slot + slot_0 = 32 - slot
+    rest = before[slot - slot_0 :]  # 32 - slot_0 - slot + slot_0 = 32 - slot
     l_rest = len(before) - len(printer)
 
     fr = slot - slot_0 - len(printer)
