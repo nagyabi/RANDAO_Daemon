@@ -92,22 +92,20 @@ class Slot:
             return self.phase <= other.phase
         return self.num < other.num
 
+    def __lt__(self, other: "Slot") -> bool:
+        if self.num == other.num:
+            return self.phase < other.phase
+        return self.num < other.num
+
+    def progress(self) -> "Slot":
+        return Slot(self.num + self.phase, (self.phase + 1) % 2)
+
 
 @dataclass
 class ActionSlot:
     action: ActionType
     slot: Slot
     reference_slot: int | None = None
-
-
-class LinkState(Enum):
-    SOLID = 1  # solid action
-    WEAK = 0  # While noforking or regret are possible actions, these do NOT justify a node.
-
-
-class NodeState(Enum):
-    JUSTIFIED = 1  # reduced or there is a solid link leading to a justified node
-    ABORTED = 0
 
 
 @dataclass
@@ -123,7 +121,6 @@ class BaseLink(Generic[T_Distribution]):
     actions: Sequence[ActionSlot]
     printer: Sequence[Literal["C", "N"]]
     node: "BaseNode[T_Distribution]"
-    state: LinkState
     data: dict[str, EvalEntry[T_Distribution]] = field(
         default_factory=dict
     )  # prefix -> eval_entry
@@ -144,7 +141,6 @@ class BaseLink(Generic[T_Distribution]):
 class BaseNode(Generic[T_Distribution]):
     slot: Slot
     links: list[BaseLink[T_Distribution]]
-    state: NodeState | None
     reduced: bool  # whether its reduced to a previous state
     data: dict[str, EvalEntry[T_Distribution]] = field(
         default_factory=dict

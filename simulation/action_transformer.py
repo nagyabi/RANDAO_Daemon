@@ -1,12 +1,10 @@
 from collections import defaultdict
-from dataclasses import dataclass
 from typing import cast
 from simulation.engine import Action, Block, ProposeBlock, Vote
 from tree.utils import ActionSlot, ActionType, Slot, VoteInterval
 from utils import EPSILON, PROPOSER_BOOST
 
 
-@dataclass
 class ActionTransformer:
     def __init__(
         self,
@@ -389,7 +387,7 @@ class ActionTransformer:
                     )
                 self.remaining_votes[index] = 0.0
                 index += 1
-        assert index <= self.slot.num - self.slot_0
+        assert index <= self.slot.num - self.slot_0, f"{index=} {self.slot.num=}"
         self.strong_fork_parent = self.head = good_branch[-1]
 
         if action.reference_slot in self.public_branch:

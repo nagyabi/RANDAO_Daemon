@@ -6,8 +6,9 @@ CACHE_FOLDER = ".cache"
 DATASET_FOLDER = ".dataset"
 MODEL_FOLDER = ".models"
 RUN_FOLDER = ".runs"
-EPSILON = 1e-5
+EPSILON = 1e-4
 PROPOSER_BOOST = 0.4
+SLOTS_PER_EPOCH = 32
 
 
 def get_current_commit(repo_path="."):

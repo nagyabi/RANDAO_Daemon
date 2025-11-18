@@ -6,3 +6,5 @@ plan.txt
 .dataset
 .models
 .runs
+*.json
+extract.py

@@ -5,12 +5,10 @@ from tree.utils import (
     BaseLink,
     BaseNode,
     HonestRegion,
-    LinkState,
-    NodeState,
     Slot,
     VoteInterval,
 )
-from utils import EPSILON, PROPOSER_BOOST
+from utils import EPSILON, PROPOSER_BOOST, SLOTS_PER_EPOCH
 
 
 class VoteChecker:
@@ -176,8 +174,8 @@ def honest_region(
         if before[i] == "A":
             break
         last_h = i
-    assert slot + last_h < 32, f"{slot=} {last_h=}"
-    assert slot + last_h == 31 or previous[slot + last_h + 1]
+    assert slot + last_h < SLOTS_PER_EPOCH, f"{slot=} {last_h=}"
+    assert slot + last_h == SLOTS_PER_EPOCH - 1 or previous[slot + last_h + 1]
     last_as: list[int] = []
     for i, st in enumerate(
         whole[last_h + 1 :], start=last_h + 1
@@ -185,7 +183,7 @@ def honest_region(
         if st == "H":
             break
         last_as.append(i)
-    last_as = [a for a in last_as if slot + a + 1 >= 32 or previous[slot + a + 1]]
+    last_as = [a for a in last_as if slot + a + 1 >= SLOTS_PER_EPOCH or previous[slot + a + 1]]
 
     def is_viable(case: VoteChecker) -> bool:
         while case.current_index < last_h:
@@ -237,18 +235,16 @@ def honest_region(
                 ],
                 printer="",
                 node=None,
-                state=LinkState.SOLID,
             )
             current = BaseNode(
                 slot=Slot(slot + base.current_index, phase=1),
                 links=[out],
-                state=None,
                 reduced=False,
             )
             if previous is not None:
                 previous.links.append(
                     BaseLink(
-                        actions=[], printer="", node=current, state=LinkState.SOLID
+                        actions=[], printer="", node=current
                     )
                 )
             previous = current
@@ -259,12 +255,11 @@ def honest_region(
     current = BaseNode(
         slot=Slot(slot + last_h, phase=1),
         links=[],
-        state=None,
         reduced=False,
     )
     if previous is not None:
         previous.links.append(
-            BaseLink(actions=[], printer="", node=current, state=LinkState.SOLID)
+            BaseLink(actions=[], printer="", node=current)
         )
     first_nodes.append(current)
 
@@ -292,18 +287,16 @@ def honest_region(
                     ],
                     printer="",
                     node=None,
-                    state=LinkState.SOLID,
                 )
                 current = BaseNode(
                     slot=Slot(slot + base.current_index, phase=1),
                     links=[out],
-                    state=None,
                     reduced=False,
                 )
                 if previous is not None:
                     previous.links.append(
                         BaseLink(
-                            actions=[], printer="", node=current, state=LinkState.SOLID
+                            actions=[], printer="", node=current
                         )
                     )
                 else:
@@ -314,12 +307,11 @@ def honest_region(
         current = BaseNode(
             slot=Slot(slot + last_h, phase=1),
             links=[],
-            state=None,
             reduced=False,
         )
         if previous is not None:
             previous.links.append(
-                BaseLink(actions=[], printer="", node=current, state=LinkState.SOLID)
+                BaseLink(actions=[], printer="", node=current)
             )
         else:
             link.node = current
@@ -342,10 +334,8 @@ def honest_region(
                 node=BaseNode(
                     slot=Slot(slot + last_h + 1, phase=0),
                     links=[],
-                    state=NodeState.JUSTIFIED,
                     reduced=True,
                 ),
-                state=LinkState.SOLID,
             )
         )
         switch_weak = checker.switch_weak()
@@ -372,10 +362,8 @@ def honest_region(
                     node=BaseNode(
                         slot=Slot(slot + last_h + 1, phase=0),
                         links=[],
-                        state=NodeState.JUSTIFIED,
                         reduced=True,
                     ),
-                    state=LinkState.SOLID,
                 )
             )
         else:
@@ -418,10 +406,8 @@ def honest_region(
                             node=BaseNode(
                                 slot=Slot(slot + switch.current_index + 1, phase=0),
                                 links=[],
-                                state=NodeState.JUSTIFIED,
                                 reduced=True,
                             ),
-                            state=LinkState.SOLID,
                         )
                     )
             assert possible

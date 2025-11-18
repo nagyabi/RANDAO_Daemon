@@ -4,7 +4,7 @@
 
 Warning: The project is intended for educational purposes only, we do not condome harmful usage on any live systems without explicit authorization.
 
-RANDAO Daemon is a technology capable of executing one of the most profiting RANDAO manipulation attacks against Ethereum PoS settings. We used a realistic attestation model compared to previous [works](https://eprint.iacr.org/2025/037.pdf). One can verify our results by connecting the simulator to the a REST API. Feel free to implement your own simulator for independent verification.
+RANDAO Daemon is a research system, which improves the effectiveness of RANDAO manipulations on Ethereum PoS. Compared to previous [works](https://eprint.iacr.org/2025/037.pdf), we used a realistic attestation model. One can verify our results through our REST API. Feel free to implement your own simulator for independent verification or use ours.
 
 ## Setup
 
@@ -23,7 +23,7 @@ dataset_name: randao
 train_weight: 0.8 # Size of epoch_sample_size to be included in the training dataset
 val_weight: 0.15 # Size of epoch_sample_size to be included in the val dataset
 model_name: daemon
-train_rounds: 3 # Number of trains started / task
+train_rounds: 3 # Number of trains started each task
 batch_size: 32
 lr: 0.0001 # learning rate
 weight_up_zero_class_options: # hyperparameters of one task
@@ -33,19 +33,190 @@ weight_up_zero_class_options: # hyperparameters of one task
 epochs: 400 # length of training
 save_every: 5 # intervals of saving the models
 infer_rounds: 50000 # number of rounds during simulation
+slot_capture: false # must be set to false, currently not supported for server setup
+warmup_rounds: 10 # number of epochs before the slot we wish to `capture`
 ```
 
 Ensure you have installed [NVIDIA Toolchain](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
-Build docker:
+
+### Build docker
 ```bash
 docker build -t randaodaemon:latest .
 ```
 
-Precomputate your models:
+
+### Precomputate your models
+
+Precomputation produces a run yaml file under `.runs` folder. The key `inference_result` holds the number of proposed blocks on average during the simulation. Additionally it produces every model necessary to run the server.
+
+WARNING: The repo folder is mounted even for server setup. For the offline precomputation the model can be saved in the `.models` folder.
+
 ```bash
-sudo docker run --rm \
+docker run --rm \
     --gpus all \
     -v $(pwd):/srv \
     randaodaemon:latest \
-    python3 -m create_model default.yaml
+    bash -c "git config --global --add safe.directory /srv && python3 -m create_model default.yaml"
+```
+
+### Running server
+
+This phase is only necessary if you wish to verify independently the performance of the produced model and do not trust the simulation. 
+
+If you wish not to mount the repo, you must rebuild the docker with the extra row `COPY . .` and start it without the `-v $(pwd):/srv` flag.
+
+In [config.yaml](./config.yaml) provide the path of the run yaml file produced in the previous step.
+
+```bash
+docker run --rm --gpus all -v $(pwd):/srv -p 8001:8001 --network host randaodaemon:latest bash -c "git config --global --add safe.directory /srv && uvicorn main:app --host 0.0.0.0 --port 8001"
+```
+
+## API Specification
+
+The server in itself is not standalone. While we implemented the [blockchain simulation](https://github.com/nagyabi/ethereum_simulation) servers, you are welcome to independently verify our results. RANDAO Daemon requires an endpoint serving data about the (simulated) blockchain. After which it can return which action to execute (e.g. where to vote or how to build a block).
+
+### `GET /start`
+The server will request information necessary for the ``attack``. The server is ready.
+
+Response:
+```json
+{
+  "status": "ok"
+}
+```
+
+### `GET /stop`
+Stops the ``attack``.
+Response:
+```json
+{
+  "status": "ok"
+}
+```
+
+### `GET /advance`
+Advances the slot to the next slot number and to the next phase.
+`propose` -> `vote`
+`vote` -> `propose` - slot := slot + 1
+
+Response:
+```json
+{
+  "status": "ok"
+}
+```
+
+### `POST /actions`
+Queries actions for the given slot
+
+Request:
+```json
+{
+  "slot": 12,
+  "phase": "vote",
+  "subscribe_url": "url"
+}
+```
+where `subscribe_url` is optional. If provided and the server is busy, the results will be posted there eventually.
+
+Expected response:
+```json
+{
+  "status": "ok",
+  "slot": 12,
+  "phase": "vote",
+  "actions": [
+    {
+      "action": "vote",
+      "to_slot": 11,
+      "from_slot": 11,
+      "amount": 178000
+    },
+    {
+      "action": "propose",
+      "slot": 10,
+      "parent": 9
+    }
+  ]
+}
+```
+
+Response in case the server is still computing for the slot:
+```json
+{
+  "status": "pending",
+  "message": "Data does not exists for this slot"
+}
+```
+
+## Simulation server specification
+The implementation of the simulation must follow the given specification
+
+### `GET /time`
+Responds with the current slot and epoch:
+```json
+{
+  "status": "ok",
+  "epoch": 1,
+  "slot": 35
+}
+```
+
+### `GET /epoch/{epoch}`
+Returns who proposes which slot and the adequate number of attestators for each slot.
+
+
+An epoch string is a 32 long string with "A" and "H" characters. "A" denotes the slots controlled by the adversary, while "H" everone else's slot (honest).
+Response:
+```json
+{
+  "status": "ok",
+  "epoch": 12,
+  "success": 1,
+  "epoch_string": "AHHHAHHHAA...A",
+  "attestations": [
+    123,
+    543,
+    ...,
+    831
+  ]
+}
+```
+
+### `POST randao/`
+Returns the epoch string and votes corresponding to the input's 32 long canonical strings contains characters "N" and "C" corresponding to the slots of `epoch`. "N" denotes a noncanonical (i.e. missed or reorged) slot, while "C" a canonical (proposed).
+Request:
+```json
+{
+  "epoch": 12,
+  "input": [
+    "CCCNCCNC...N",
+    "NCNNCCCC...C"
+  ]
+}
+```
+
+In the response, success denotes whether the RANDAO and the validators are precomputable at the moment:
+```json
+{
+  "status": "ok",
+  "epoch": 12,
+  "epochs": [
+    {
+      "outcome": "CCCNCCNC...N",
+      "success": 1,
+      "epoch_string": "AHHHAHHHAA...A",
+      "attestations": [
+        123,
+        543,
+        ...,
+        831
+      ]
+    },
+    {
+      "outcome": "NCNNCCCC...C",
+      "success": 0,
+    }
+  ]
+}
 ```

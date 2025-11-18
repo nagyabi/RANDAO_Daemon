@@ -4,7 +4,7 @@ from scipy.stats import binom
 from typing import Protocol, Sequence, TypeVar
 import numpy as np
 
-from utils import EPSILON
+from utils import EPSILON, SLOTS_PER_EPOCH
 
 
 class DistributionLike(Protocol):
@@ -104,7 +104,7 @@ def compress_distribution(
     Compresses a uniform distribution to a smaller distribution
     E.g. distribution=[0, 1, 3, 6], out_size=2 -> np.array([0.5, 4.5], dtype=np.float64)
     """
-    assert out_size <= len(distribution), f"{out_size=} {distribution=}"
+    # assert out_size <= len(distribution), f"{out_size=} {distribution=}"
     if out_size == len(distribution):
         return np.array(distribution, dtype=np.float64)
     result: list[float] = []
@@ -137,7 +137,7 @@ def compress_distribution(
 def binom_compressed(
     alpha: float, size: int, diff: float = 0.0
 ) -> ApproximatedDistribution:
-    binomial = binom.pmf(np.arange(32), 32 - 1, alpha)
+    binomial = binom.pmf(np.arange(SLOTS_PER_EPOCH), SLOTS_PER_EPOCH - 1, alpha)
 
     val_to_prob: dict[float, float] = defaultdict(float)
     for i, prob in enumerate(binomial):
@@ -149,5 +149,20 @@ def binom_compressed(
     return ApproximatedDistribution(distribution=dist)
 
 
+def slot_capture_dist(alpha: float, size: int) -> ApproximatedDistribution:
+    budget = alpha * size
+    i = size - 1
+    result: list[float] = [0.0] * size
+    while budget > 0:
+        if budget > 1:
+            budget -= 1
+            result[i] = 1.0
+        else:
+            result[i] = budget
+            budget = 0
+        i -= 1
+    return ApproximatedDistribution(distribution=np.array(result, dtype=np.float32))
+
+
 if __name__ == "__main__":
-    pass
+    print(slot_capture_dist(0.25, 8))

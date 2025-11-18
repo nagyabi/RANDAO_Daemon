@@ -8,7 +8,7 @@ from typing import Any
 
 import yaml
 from ai.eval import best_model
-from ai.infer import infer
+from ai.infer import infer, infer_slot_capture
 from ai.train import train
 from ai.base import BaseTask, DiffTask
 from ai.data_split import split_data
@@ -37,6 +37,8 @@ def pipeline(
     epochs: int,
     save_every: int,
     infer_rounds: int,
+    slot_capture: bool,
+    warmup_rounds: int | None,
 ):
     value_iteration = ValueIteration(
         size_postfix=size_postfix,
@@ -47,6 +49,7 @@ def pipeline(
         dist_compression_size=dist_compression_size,
         diff_cluster_size=diff_cluster_size,
         tree_batching=tree_batching,
+        slot_capture=slot_capture,
     )
     value_iteration.value_iterate(iteration)
     similar_dataset_folder = os.path.join(
@@ -70,6 +73,7 @@ def pipeline(
             and entry["distsize"] == dist_compression_size
             and entry["clusters"] == diff_cluster_size
             and entry["name"] == dataset_name
+            and entry["slot_capture"] == slot_capture
         ]
     ):
         split_data(
@@ -83,6 +87,7 @@ def pipeline(
             iteration=iteration,
             train_weight=train_weight,
             val_weight=val_weight,
+            slot_capture=slot_capture,
         )
 
     dataset_folder = os.path.join(similar_dataset_folder, dataset_name)
@@ -101,6 +106,7 @@ def pipeline(
             lr=lr,
             epochs=epochs,
             save_every=save_every,
+            slot_capture=slot_capture,
         )
         for weight_up in weight_up_zero_class_options:
             train(
@@ -117,11 +123,26 @@ def pipeline(
                 epochs=epochs,
                 save_every=save_every,
                 zero_class_mult=weight_up,
+                slot_capture=slot_capture,
             )
 
     deprecated_commits = get_commit_and_parents(
         read_depracated(),
     )
+
+    if slot_capture:
+        assert warmup_rounds is not None
+        result = infer_slot_capture(
+            number_of_validators=number_of_validators,
+            number_of_adv_validators=number_of_adv_validators,
+            dataset=dataset_name,
+            diff_clusters=len(diffs),
+            size_postfix=size_postfix,
+            num_rounds=infer_rounds,
+            votes_sample=votes_sample,
+            deprecated_commits=deprecated_commits,
+            warmup_rounds=warmup_rounds,
+        )
 
     result = infer(
         number_of_validators=number_of_validators,
@@ -129,7 +150,7 @@ def pipeline(
         dataset=dataset_name,
         diff_clusters=len(diffs),
         size_postfix=size_postfix,
-        rounds=infer_rounds,
+        num_rounds=infer_rounds,
         votes_sample=votes_sample,
         deprecated_commits=deprecated_commits,
     )
@@ -180,6 +201,8 @@ def pipeline(
                 "epochs": epochs,
                 "save_every": save_every,
                 "infer_rounds": infer_rounds,
+                "slot_capture": slot_capture,
+                "warmup_rounds": warmup_rounds,
             },
             f,
             indent=2,

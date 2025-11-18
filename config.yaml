@@ -1,0 +1,7 @@
+run_path: .runs/2025-10-28_18-53_daemon/result.json
+port: 8001
+url: http://localhost:8001
+source_url: http://localhost:8000
+api:
+ view: view
+ write: write

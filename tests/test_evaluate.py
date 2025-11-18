@@ -6,6 +6,7 @@ from mdp.distribution import ApproximatedDistribution, binom_compressed, max_dis
 from mdp.utils import all_known
 from tree.tree import generate_tree, reset_tree, union_tree
 from tree.utils import BaseNode, EvalEntry
+from utils import SLOTS_PER_EPOCH
 
 
 arguments_all_known = [
@@ -52,7 +53,7 @@ def test_evaluate(attack_string: str, alphas: list[float]):
     min_slot = min([slot for slot, tree in trees.items() if tree is not None])
     before, after = attack_string.split(".")
     l_bef = len(before)
-    slot_0 = 32 - l_bef
+    slot_0 = SLOTS_PER_EPOCH - l_bef
     general_prefix = "C" * (min_slot - slot_0)
 
     evaluate(
@@ -98,7 +99,7 @@ def test_evaluate(attack_string: str, alphas: list[float]):
             for new_knowledge in needs_knowledge:
                 knowledge[new_knowledge] = ApproximatedDistribution(
                     np.array(
-                        [generator.binomial(32, alpha)] * dist_len, dtype=np.float64
+                        [generator.binomial(SLOTS_PER_EPOCH, alpha)] * dist_len, dtype=np.float64
                     )
                 )
 
@@ -124,7 +125,7 @@ def test_evaluate(attack_string: str, alphas: list[float]):
         if printer in knowledge:
             reward = knowledge[printer].distribution[0]
         else:
-            reward = generator.binomial(32, alpha)
+            reward = generator.binomial(SLOTS_PER_EPOCH, alpha)
         measurements.append(reward - sacrifice(printer))
     avg = sum(measurements) / len(measurements)
     assert abs(avg - exp_val) < 0.07
