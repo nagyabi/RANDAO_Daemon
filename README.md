@@ -2,7 +2,7 @@
 
 <img src="./images/randao_daemon.png" alt="RANDAO Daemon" width="75%">
 
-Warning: The project is intended for educational purposes only, we do not condome harmful usage on any live systems without explicit authorization.
+Warning: The project is intended for educational purposes only, we do not condone harmful usage on any live systems without explicit authorization.
 
 RANDAO Daemon is a research system, which improves the effectiveness of RANDAO manipulations on Ethereum PoS. Compared to previous [works](https://eprint.iacr.org/2025/037.pdf), we used a realistic attestation model. One can verify our results through our REST API. Feel free to implement your own simulator for independent verification or use [ours](https://github.com/nagyabi/ethereum_simulation).
 
