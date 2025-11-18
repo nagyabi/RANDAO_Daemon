@@ -8,7 +8,7 @@ RANDAO Daemon is a research system, which improves the effectiveness of RANDAO m
 
 ## Results
 
-We compare our results with the papers [Forking the RANDAO](https://eprint.iacr.org/2025/037.pdf)] and [Slot à la carte](https://eprint.iacr.org/2025/219.pdf). We considered the KPI `effective stake`, which is the probability (`%`) the adversary can propose and finalize its `block / slot`. One of the goals of the consensus protocol is to ensure fairness: everyone proposes blocks in proportion to their stake share. It means that if an adversary has an `effective stake` larger than their `stake share`, they violated fairness and proposed more blocks than their fair share.
+We compare our results with the papers [Forking the RANDAO](https://eprint.iacr.org/2025/037.pdf) and [Slot à la carte](https://eprint.iacr.org/2025/219.pdf). We considered the KPI `effective stake`, which is the probability (`%`) the adversary can propose and finalize a `block` / `slot`. One of the goals of the consensus protocol is to ensure fairness: everyone proposes blocks in proportion to their stake share. It means that if an adversary has an `effective stake` larger than their `stake share`, they violated fairness and proposed more blocks than their fair share.
 
 WARNING: The previous 2 works assumed that the adversary has the same amount of voting power in every slot, while RANDAO Daemon uses a more accurate distribution of `adversarial proposers`/`committee`.
 
