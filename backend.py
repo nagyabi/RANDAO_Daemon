@@ -478,9 +478,6 @@ class BackEnd:
                 self.printer = (self.printer + best_link.printer)[: len(self.before)]
                 self.tree = best_link.node
 
-            if self.tree.reduced:
-                assert not self.tree.links
-
             if slot.num >= self.min_slot:
                 propose, votes = self.action_transformer.progress()
                 self.produced_actions[slot] = (propose, votes)

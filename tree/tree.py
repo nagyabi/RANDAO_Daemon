@@ -14,9 +14,7 @@ from tree.utils import (
     BaseNode,
     ForkingEntry,
     LinkEntry,
-    LinkState,
     LongForkEntry,
-    NodeState,
     Slot,
     fork_between,
 )
@@ -37,7 +35,6 @@ def base_tree(
             return BaseNode(
                 slot=Slot(slot, phase=0),
                 links=[],
-                state=NodeState.JUSTIFIED,
                 reduced=False,
             )
 
@@ -50,10 +47,8 @@ def base_tree(
                     node=BaseNode(
                         slot=Slot(slot + 1, phase=0),
                         links=[],
-                        state=NodeState.JUSTIFIED,
                         reduced=True,
                     ),
-                    state=LinkState.SOLID,
                 ),
                 BaseLink(
                     actions=[ActionSlot(ActionType.MISS, Slot(num=slot, phase=0))],
@@ -61,13 +56,10 @@ def base_tree(
                     node=BaseNode(
                         slot=Slot(slot + 1, phase=0),
                         links=[],
-                        state=NodeState.JUSTIFIED,
                         reduced=True,
                     ),
-                    state=LinkState.SOLID,
                 ),
             ],
-            state=NodeState.JUSTIFIED,
             reduced=False,
         )
 
@@ -395,13 +387,10 @@ def base_tree(
                 node=BaseNode(
                     slot=Slot(nofork_slot, phase=0),
                     links=[],
-                    state=NodeState.JUSTIFIED,
                     reduced=True,
                 ),
-                state=LinkState.WEAK,
             )
         ],
-        state=None,
         reduced=False,
     )
 
@@ -413,7 +402,6 @@ def base_tree(
         from_fork = BaseNode(
             slot=Slot(slot + shift_slot, phase=0),
             links=[],
-            state=None,
             reduced=False,
         )
         starting_node.links.append(
@@ -427,7 +415,6 @@ def base_tree(
                 ],
                 printer=decision.pre_printer,
                 node=from_fork,
-                state=LinkState.SOLID,
             )
         )
         todos = [
@@ -519,7 +506,6 @@ def base_tree(
                             + todo.actions,
                             printer="",
                             node=hr.first,
-                            state=LinkState.SOLID,
                         )
                     )
                     # act_latest = hr.clean_out
@@ -541,10 +527,8 @@ def base_tree(
                             node=BaseNode(
                                 slot=Slot(adv_start, phase=0),
                                 links=[],
-                                state=NodeState.JUSTIFIED,
                                 reduced=True,
                             ),
-                            state=LinkState.WEAK,
                         )
                     )
 
@@ -635,10 +619,8 @@ def base_tree(
                                 node=BaseNode(
                                     slot=Slot(possibility.destination, phase=0),
                                     links=[],
-                                    state=NodeState.JUSTIFIED,
                                     reduced=True,
                                 ),
-                                state=LinkState.SOLID,
                             )
                         )
 

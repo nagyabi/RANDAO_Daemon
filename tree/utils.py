@@ -108,16 +108,6 @@ class ActionSlot:
     reference_slot: int | None = None
 
 
-class LinkState(Enum):
-    SOLID = 1  # solid action
-    WEAK = 0  # While noforking or regret are possible actions, these do NOT justify a node.
-
-
-class NodeState(Enum):
-    JUSTIFIED = 1  # reduced or there is a solid link leading to a justified node
-    ABORTED = 0
-
-
 @dataclass
 class EvalEntry(Generic[T_Distribution]):
     distributions: dict[str, T_Distribution] = field(
@@ -131,7 +121,6 @@ class BaseLink(Generic[T_Distribution]):
     actions: Sequence[ActionSlot]
     printer: Sequence[Literal["C", "N"]]
     node: "BaseNode[T_Distribution]"
-    state: LinkState
     data: dict[str, EvalEntry[T_Distribution]] = field(
         default_factory=dict
     )  # prefix -> eval_entry
@@ -152,7 +141,6 @@ class BaseLink(Generic[T_Distribution]):
 class BaseNode(Generic[T_Distribution]):
     slot: Slot
     links: list[BaseLink[T_Distribution]]
-    state: NodeState | None
     reduced: bool  # whether its reduced to a previous state
     data: dict[str, EvalEntry[T_Distribution]] = field(
         default_factory=dict
