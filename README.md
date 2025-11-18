@@ -4,13 +4,31 @@
 
 Warning: The project is intended for educational purposes only, we do not condome harmful usage on any live systems without explicit authorization.
 
-RANDAO Daemon is a research system, which improves the effectiveness of RANDAO manipulations on Ethereum PoS. Compared to previous [works](https://eprint.iacr.org/2025/037.pdf), we used a realistic attestation model. One can verify our results through our REST API. Feel free to implement your own simulator for independent verification or use ours.
+RANDAO Daemon is a research system, which improves the effectiveness of RANDAO manipulations on Ethereum PoS. Compared to previous [works](https://eprint.iacr.org/2025/037.pdf), we used a realistic attestation model. One can verify our results through our REST API. Feel free to implement your own simulator for independent verification or use [ours](https://github.com/nagyabi/ethereum_simulation).
+
+## Results
+
+We compare our results with the papers [Forking the RANDAO](https://eprint.iacr.org/2025/037.pdf)] and [Slot à la carte](https://eprint.iacr.org/2025/219.pdf). We considered the KPI `effective stake`, which is the probability (`%`) the adversary can propose and finalize its `block / slot`. One of the goals of the consensus protocol is to ensure fairness: everyone proposes blocks in proportion to their stake share. It means that if an adversary has an `effective stake` larger than their `stake share`, they violated fairness and proposed more blocks than their fair share.
+
+WARNING: The previous 2 works assumed that the adversary has the same amount of voting power in every slot, while RANDAO Daemon uses a more accurate distribution of `adversarial proposers`/`committee`.
+
+| Stake of the adversary | Forking the RANDAO | Slot à la carte | RANDAO Daemon |
+| :---------------------:|:------------------:|:---------------:|:-------------:|
+| 5%                     | 5.05%              | 5.07%           | 5.16%         |
+| 10%                    | 10.19%             | 10.23%          | 10.57%        |
+| 15%                    | 15.42%             | 15.51%          | 15.78%        |
+| 20%                    | 20.95%             | 21.00%          | 21.37%        |
+| 25%                    | 26.60%             | 26.80%          | 27.97%        |
+| 30%                    | 32.83%             | 33.43%          | 35.36%        |
+| 35%                    | 40.28%             | 44.36%          | 48.20%        |
+| 40%                    | 47.49%             | 53.08%          | 56.98%        |
+| 45%                    | 53.77%             | 60.00%          | 62.46%        |
 
 ## Setup
 
 Create your configuration in a yaml similarly to [default.yaml](./default.yaml):
 ```yaml
-number_of_validators: 1000000
+number_of_validators: 1000000 # ensure that it is divisible by 32
 number_of_adv_validators: 280000 # Size of your pool you control
 size_postfix: 15 # Number of slots considered at the end of the epoch
 epoch_sample_size: 4000 # Number of epoch strings generated randomly with size_postfix. These will be used to create utilities, then train the neural network on 
@@ -73,7 +91,7 @@ docker run --rm --gpus all -v $(pwd):/srv -p 8001:8001 --network host randaodaem
 
 ## API Specification
 
-The server in itself is not standalone. While we implemented the [blockchain simulation](https://github.com/nagyabi/ethereum_simulation) servers, you are welcome to independently verify our results. RANDAO Daemon requires an endpoint serving data about the (simulated) blockchain. After which it can return which action to execute (e.g. where to vote or how to build a block).
+The server in itself is not standalone. While we implemented the [blockchain simulation](https://github.com/nagyabi/ethereum_simulation) server, you are welcome to independently verify our results and implement a different simulator. RANDAO Daemon requires an endpoint serving data about the (simulated) blockchain. After which it can return which action to execute (e.g. where to vote or how to build a block).
 
 ### `GET /start`
 The server will request information necessary for the ``attack``. The server is ready.
