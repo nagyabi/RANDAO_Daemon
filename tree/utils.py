@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from enum import Enum
 from numbers import Real
-from typing import Generic, Literal, Sequence
+from typing import Generic, Literal, Sequence, TypeVar
 from functools import total_ordering
 
 from mdp.distribution import T_Distribution
@@ -107,7 +107,7 @@ class ActionSlot:
     slot: Slot
     reference_slot: int | None = None
 
-
+T_EvalLike = TypeVar("T_EvalLike")
 @dataclass
 class EvalEntry(Generic[T_Distribution]):
     distributions: dict[str, T_Distribution] = field(
@@ -116,12 +116,13 @@ class EvalEntry(Generic[T_Distribution]):
     const_min: float = float("-inf")
 
 
+
 @dataclass
-class BaseLink(Generic[T_Distribution]):
+class BaseLink(Generic[T_EvalLike]):
     actions: Sequence[ActionSlot]
-    printer: Sequence[Literal["C", "N"]]
-    node: "BaseNode[T_Distribution]"
-    data: dict[str, EvalEntry[T_Distribution]] = field(
+    printer: str
+    node: "BaseNode[T_EvalLike]"
+    data: dict[str, T_EvalLike] = field(
         default_factory=dict
     )  # prefix -> eval_entry
 
@@ -138,11 +139,11 @@ class BaseLink(Generic[T_Distribution]):
 
 
 @dataclass
-class BaseNode(Generic[T_Distribution]):
+class BaseNode(Generic[T_EvalLike]):
     slot: Slot
-    links: list[BaseLink[T_Distribution]]
+    links: list[BaseLink[T_EvalLike]]
     reduced: bool  # whether its reduced to a previous state
-    data: dict[str, EvalEntry[T_Distribution]] = field(
+    data: dict[str, T_EvalLike] = field(
         default_factory=dict
     )  # prefix -> eval_entry
 
@@ -190,7 +191,7 @@ class LongForkPossib:
     actions: list[ActionSlot]
     fork_printer: str
     regret_printer: str
-    withheld_blocks: tuple[int]
+    withheld_blocks: tuple[int, ...]
 
 
 @dataclass
@@ -201,7 +202,7 @@ class LongForkEntry(LongForkPossib):
 def fork_between(
     act_latest: LongForkEntry, roi: str, slot_start: int
 ) -> list[LongForkPossib]:
-    res: list[LongForkEntry] = []
+    res: list[LongForkPossib] = []
     num_of_as = roi.count("A")
     for cfg in range(2**num_of_as):
         b_cfg = bin(cfg)[2:].rjust(num_of_as, "0")

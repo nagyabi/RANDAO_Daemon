@@ -100,7 +100,7 @@ def infer(
     for i in tqdm(range(num_rounds)):
         attack_string = epoch_e[-size_postfix:] + "." + epoch_e_plus_one[0]
         alphas = votes_e[-size_postfix:]
-        trees: dict[int, BaseNode[ApproximatedDistribution] | None] = generate_tree(
+        trees: dict[int, BaseNode[EvalEntry[ApproximatedDistribution]] | None] = generate_tree(
             attack_string, alphas=alphas
         )
 
@@ -374,7 +374,7 @@ def infer_slot_capture(
         for i in range(warmup_rounds):
             attack_string = epoch_e[-size_postfix:] + "." + epoch_e_plus_one[0]
             alphas = votes_e[-size_postfix:]
-            trees: dict[int, BaseNode[ApproximatedDistribution] | None] = generate_tree(
+            trees: dict[int, BaseNode[EvalEntry[ApproximatedDistribution]] | None] = generate_tree(
                 attack_string, alphas=alphas
             )
 

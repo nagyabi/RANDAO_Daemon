@@ -17,9 +17,9 @@ from utils import SLOTS_PER_EPOCH
 
 def evaluate(
     attack_string: str,
-    trees: dict[int, BaseNode[T_Distribution] | None],
+    trees: dict[int, BaseNode[EvalEntry[T_Distribution]] | None],
     base_dist: Callable[[str], T_Distribution],
-    node: BaseNode[T_Distribution],
+    node: BaseNode[EvalEntry[T_Distribution]],
     printers: frozenset[str],
     sacrifice_func: Callable[[str], int] | None = None,
 ):
@@ -43,8 +43,8 @@ def evaluate(
         )
 
     def evaluate_rec(
-        node: BaseNode[T_Distribution], printers: frozenset[str]
-    ) -> BaseLink[T_Distribution] | None:
+        node: BaseNode[EvalEntry[T_Distribution]], printers: frozenset[str]
+    ) -> BaseLink[EvalEntry[T_Distribution]] | None:
         new_prefixes = printers - set(node.data)
         if node.reduced:
             assert not node.links
@@ -129,56 +129,87 @@ def evaluate(
 
 
 class ComputationalTree(ABC):
+    idx: int
+    
     @abstractmethod
     def serialize(self) -> str:
         pass
     
 @dataclass
 class MaxNode(ComputationalTree):
-    nodes: list[ComputationalTree]
+    idx: int
+    nodes: list[int]
     
     def serialize(self) -> str:
-        if len(self.nodes) > 1:
-            return f"+ {len(self.nodes)} " + " ".join(node.serialize() for node in self.nodes)
-        elif len(self.nodes) == 1:
-            return self.nodes[0].serialize()
-        raise ValueError
+        assert self.nodes
+        return f"max {len(self.nodes)} " + " ".join(f"[{node}]" for node in self.nodes)
+        
 
 @dataclass
 class UnknownMaxNode(ComputationalTree):
-    known: ComputationalTree
-    unknown: ComputationalTree
+    idx: int
+    known: int
+    unknown: int
     
     def serialize(self) -> str:
-        return f"* {self.known} {self.unknown}"
+        return f"max_unknown [{self.known}] [{self.unknown}]"
 
 @dataclass
 class MaxSame(ComputationalTree):
-    nodes: list[ComputationalTree]
+    idx: int
+    nodes: list[int]
     
     def serialize(self) -> str:
-        return f"++ {len(self.nodes)} " + " ".join(node.serialize() for node in self.nodes)
+        return f"max_same {len(self.nodes)} " + " ".join(f"[{node}]" for node in self.nodes)
+
+@dataclass
+class MaxConst(ComputationalTree):
+    idx: int
+    nodes: list[int]
+    
+    def serialize(self) -> str:
+        return f"max_const {len(self.nodes)} " + " ".join(f"[{node}]" for node in self.nodes)
     
 @dataclass
 class IncreaseSacrifice(ComputationalTree):
-    node: ComputationalTree
+    idx: int
+    node: int
     sacrifice: int
 
     def serialize(self) -> str:
-        return f"% {self.node} {self.sacrifice}"
+        return f"increase [{self.node}] {-self.sacrifice}"
 
+@dataclass
 class BaseCompNode(ComputationalTree):
+    idx: int
+    
     def serialize(self):
         return "B"
 
+@dataclass
+class ExpectedValue(ComputationalTree):
+    idx: int
+    node: int
+    
+    def serialize(self):
+        return f"E [{self.node}]"
+
+@dataclass
+class MaxDistConst(ComputationalTree):
+    idx: int
+    dist: int
+    const: int
+    
+    def serialize(self):
+        return f"max_dist_const [{self.dist}] [{self.const}]"
+
 def produce_friendly_tree(
     attack_string: str,
-    trees: dict[int, BaseNode[T_Distribution] | None],
-    base_dist: Callable[[str], T_Distribution],
-    node: BaseNode,
+    trees: dict[int, BaseNode[dict[str, ComputationalTree]] | None],
+    node: BaseNode[dict[str, ComputationalTree]],
     printers: frozenset[str],
     sacrifice_func: Callable[[str], int] | None = None,
-):
+) -> dict[int, ComputationalTree]:
     before, _ = attack_string.split(".")
     slot_0 = SLOTS_PER_EPOCH - len(before)
     l_bef = len(before)
@@ -197,24 +228,38 @@ def produce_friendly_tree(
                 for a, p in zip(before[slot - slot_0 :], printer[slot - slot_0 :])
             ]
         )
-    result: dict[str, ComputationalTree] = {}
+    result: dict[int, ComputationalTree] = {0: BaseCompNode(0)}
+    base_sac_to_id: dict[int, int] = {0: 0}
+    # base_sac_id = 1
     
+    idx = 1
     def produce_rec(
-        node: BaseNode[T_Distribution], printers: frozenset[str]
-    ) -> ComputationalTree:
+        node: BaseNode[dict[str, ComputationalTree]], printers: frozenset[str]
+    ) -> None:
+        nonlocal idx
         new_prefixes = printers - set(node.data)
         if node.reduced:
             assert not node.links
             assert node.slot.num not in trees
 
             for prefix in new_prefixes:
-                node.data[prefix] = EvalEntry(
-                    {
-                        prefix: base_dist(prefix).increase_sacrifice(
-                            sacrifice_func(prefix)
-                        )
-                    },
-                )
+                node.data[prefix] = {}
+                sacr = sacrifice_func(prefix)
+                if sacr in base_sac_to_id:
+                    node.data[prefix][prefix] = result[base_sac_to_id[sacr]]
+                else:
+                    result[idx] = IncreaseSacrifice(idx, 0, sacr)
+                    node.data[prefix][prefix] = result[idx]
+                    base_sac_to_id[sacr] = idx
+                    
+                    idx += 1
+                #node.data[prefix] = EvalEntry(
+                    #{
+                        #prefix: base_dist(prefix).increase_sacrifice(
+                            #sacrifice_func(prefix)
+                        #)
+                    #},
+                #)
             return
         if not new_prefixes:
             return
@@ -228,74 +273,197 @@ def produce_friendly_tree(
         curr_slot = node.slot.num + node.slot.phase
 
         for prefix in new_prefixes:
-            eval_entry = EvalEntry[T_Distribution]()
+            eval_entry: dict[str, list[ComputationalTree]] = {}
+            cmins: list[ComputationalTree] = []
+            # eval_entry = EvalEntry[T_Distribution]()
+            # rescent_return
 
             for link in node.links:
                 new_prefix: str = (prefix + link.printer)[:l_bef]
-                link.data[prefix] = EvalEntry(
-                    distributions={},
-                    const_min=link.node.data[new_prefix].const_min,
-                )
+                link.data[prefix] = {}
+                if "cmin" in link.node.data[new_prefix]:
+                    cmins.append(link.node.data[new_prefix]["cmin"])
+                #link.data[prefix] = #EvalEntry(
+                #    distributions={},
+                #    const_min=link.node.data[new_prefix].const_min,
+                #)
                 # link_slot = link.node.slot.num + link.node.slot.phase
 
-                unknown_dists: list[T_Distribution] = [
+                unknown_dists: list[ComputationalTree] = [
                     dist
                     for printer, dist in link.node.data[
                         new_prefix
-                    ].distributions.items()
+                    ].items()
                     if not known(printer, curr_slot)
                 ]
-                if unknown_dists:
-                    unknown_dist = max_dists(unknown_dists)
-                else:
+        
+                unknown_dist: ComputationalTree | None
+                if not unknown_dists:
                     unknown_dist = None
+                elif len(unknown_dists) > 1:
+                    unknown_dist = MaxNode(idx=idx, nodes=[u.idx for u in unknown_dists])
+                    result[idx] = unknown_dist
+                    idx += 1
+                    if idx % 10_000 == 0:
+                        print(f"{idx=}")
+                else:
+                    unknown_dist = unknown_dists[0]
 
                 any_known = False
-                for printer, dist in link.node.data[new_prefix].distributions.items():
+                for printer, dist in link.node.data[new_prefix].items():
                     if known(printer, curr_slot):
                         any_known = True
+                        new_dist: ComputationalTree
                         if unknown_dist:
-                            new_dist = dist.max_unknown(unknown_dist)
+                            new_dist = UnknownMaxNode(idx, dist.idx, unknown_dist.idx)
+                            result[idx] = new_dist
+                            idx += 1
+                            if idx % 10_000 == 0:
+                                print(f"{idx=}")
                         else:
                             new_dist = dist
-                        link.data[prefix].distributions[printer] = new_dist
-                        if printer in eval_entry.distributions:
-                            eval_entry.distributions[printer] = (
-                                eval_entry.distributions[printer].max_same(new_dist)
-                            )
+                        link.data[prefix][printer] = new_dist
+                        if printer in eval_entry:
+                            # assert False, "Assumption is that this should not happen"
+                            eval_entry[printer].append(new_dist)
                         else:
-                            eval_entry.distributions[printer] = new_dist
+                            eval_entry[printer] = [new_dist]
 
                 if not any_known:
                     assert unknown_dist is not None
-                    link.data[prefix].const_min = max(
-                        link.data[prefix].const_min, unknown_dist.expected_value()
-                    )
-                eval_entry.const_min = max(
-                    eval_entry.const_min, link.data[prefix].const_min
-                )
+                    exp_val = ExpectedValue(idx=idx, node=unknown_dist.idx)
+                    result[idx] = exp_val
+                    idx += 1
+                    if idx % 10_000 == 0:
+                        print(f"{idx=}")
+                    cmins.append(exp_val)
+                    #link.data[prefix].const_min = max(
+                    #    link.data[prefix].const_min, unknown_dist.expected_value()
+                    #)
+                #eval_entry.const_min = max(
+                #    eval_entry.const_min, link.data[prefix].const_min
+                #)
 
-            for printer in list(eval_entry.distributions):
-                eval_entry.distributions[printer] = eval_entry.distributions[
-                    printer
-                ].max_const(eval_entry.const_min)
+            true_entry: dict[str, ComputationalTree] = {}
+            for printer, entry in eval_entry.items():
+                if len(entry) == 1:
+                    true_entry[printer] = entry[0]
+                else:
+                    samed = MaxSame(idx=idx, nodes=[e.idx for e in entry])
+                    result[idx] = samed
+                    idx += 1
+                    if idx % 10_000 == 0:
+                        print(f"{idx=}")
+                    true_entry[printer] = samed
+            if cmins:
+                if len(cmins) == 1:
+                    cmin = cmins[0]
+                else:
+                    cmin = MaxConst(idx=idx, nodes=[c.idx for c in cmins])
+                    result[idx] = cmin
+                    idx += 1
+                    if idx % 10_000 == 0:
+                        print(f"{idx=}")
+                
+                for printer in list(true_entry):
+                    true_entry[printer] = MaxDistConst(idx=idx, dist=true_entry[printer].idx, const=cmin.idx)
+                    result[idx] = true_entry[printer]
+                    idx += 1
+                    if idx % 10_000 == 0:
+                        print(f"{idx=}")
 
-            node.data[prefix] = eval_entry
+            node.data[prefix] = true_entry
 
     produce_rec(node, printers)
+    return result
 
+def count_vert(start: BaseNode) -> int:
+
+    visited_ids: set[int] = set()
+
+    def dfs(node):
+        node_id = id(node)
+        if node_id in visited_ids:
+            return
+        visited_ids.add(node_id)
+
+        for edge in node.links:
+            dfs(edge.node)
+
+    dfs(start)
+    return len(visited_ids)
+
+def count_leaves(start: BaseNode) -> int:
+    visited_leafs: set[int] = set()
+    considered: set[int] = set()
+    
+    def addleafs(v: BaseNode):
+        if id(v) in considered:
+            return 
+        
+        if v.reduced:
+            visited_leafs.add(id(v))
+        
+        for e in v.links:
+            addleafs(e.node)
+        
+        considered.add(id(v))
+        
+    addleafs(start)
+    
+    return len(visited_leafs)
+
+def dp(start: BaseNode) -> int:
+    node_to_count: dict[int, int] = {}
+    
+    def count(v: BaseNode):
+        if id(v) in node_to_count:
+            return
+        
+        assert v.reduced == (not v.links)
+        if v.reduced:
+            node_to_count[id(v)] = 1
+            return
+        
+        r = 0
+        for e in v.links:
+            count(e.node)
+            r += node_to_count[id(e.node)]
+        
+        node_to_count[id(v)] = r
+    
+    count(start)
+    return node_to_count[id(start)]
+    
 
 if __name__ == "__main__":
-    alpha = 0.22
+    alpha = 0.44
 
     dist = binom_compressed(alpha, 8)
-    attack_string = "AHHHAHAHAH.A"  # AHHHAHAH
+    attack_string = "AAAHHHAAAHAAHAAAHHAAA.A"  # AHHHAHAH
     trees = generate_tree(
         attack_string, alphas=[alpha] * len(attack_string.split(".")[0])
     )
 
     union_tree(trees)
-
+    print("TREE PRODUCED")
+    tree = trees[min([k for k, v in trees.items() if v is not None])]
+    print(f"{count_vert(tree)=}")
+    print(f"{count_leaves(tree)=}")
+    print(f"{dp(tree):_}")
+    exit(0)
+    result = produce_friendly_tree(
+        attack_string=attack_string,
+        trees=trees,
+        node=tree,
+        printers=frozenset({""}),
+    )
+    
+    for i, row in result.items():
+        print(f"[{i}] {row.serialize()}")
+    
+    
+    """
     evaluate(
         attack_string=attack_string,
         trees=trees,
@@ -310,3 +478,4 @@ if __name__ == "__main__":
     exp_val = distr.expected_value()
     print(exp_val)
     print(exp_val / SLOTS_PER_EPOCH * 100)
+    """

@@ -205,7 +205,7 @@ class BackEnd:
         self.request_epoch(self.epoch + 1)
 
         relative_slot = slot % SLOTS_PER_EPOCH
-        self.trees: dict[int, BaseNode[ApproximatedDistribution] | None] | None = None
+        self.trees: dict[int, BaseNode[EvalEntry[ApproximatedDistribution]] | None] | None = None
         self.tree = None
         self.historic_actions: list[ActionSlot] = []
         self.produced_actions: dict[Slot, Action] = {}

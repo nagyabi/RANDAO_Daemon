@@ -642,7 +642,7 @@ def generate_tree(
     attack_string: str, alphas: Sequence[float]
 ) -> dict[int, BaseNode | None]:
     before, after = attack_string.split(".")
-    assert len(before) + len(after) - 1 == len(alphas)
+    assert len(before) + len(after) - 1 == len(alphas), f"{before=} {after=} {alphas=}"
     result: dict[int, BaseNode | None] = {}
     for ind in range(1, len(before) + 1):
         result[SLOTS_PER_EPOCH - ind] = base_tree(
@@ -682,3 +682,44 @@ def reset_tree(trees: dict[int, BaseNode | None]) -> None:
     for tree in trees.values():
         if tree is not None:
             reset_tree(tree)
+
+def delete_single_choices(trees: dict[int, BaseNode | None]) -> None:
+    already_done: set[int] = set()
+    
+    def delete_single_node(node: BaseNode):
+        if id(node) in already_done:
+            return
+        
+        already_done.add(id(node))
+        
+        new_links: list[BaseLink] = []
+        for link in node.links:
+            if len(link.node.links) == 1:
+                actions: list[ActionSlot] = list(link.actions)
+                printer: str = link.printer
+                
+                final_node = link.node
+                while len(final_node.links) == 1:
+                    old_link = final_node.links[0]
+                    actions.extend(old_link.actions)
+                    printer += old_link.printer
+                    final_node = old_link.node
+
+                new_links.append(
+                    BaseLink(
+                        actions=actions,
+                        printer=printer,
+                        node=final_node,
+                    )
+                )
+            else:
+                new_links.append(link)
+        
+        node.links = new_links
+        for link in node.links:
+            delete_single_node(link.node)
+    
+    for tree in trees.values():
+        if tree is not None:
+            delete_single_node(tree)
+                

@@ -44,7 +44,7 @@ def test_evaluate(attack_string: str, alphas: list[float]):
     dist_len = 16
     base_dist = binom_compressed(alpha, dist_len)
 
-    trees: dict[int, BaseNode[ApproximatedDistribution] | None] = generate_tree(
+    trees: dict[int, BaseNode[EvalEntry[ApproximatedDistribution]] | None] = generate_tree(
         attack_string, alphas=alphas
     )
 
