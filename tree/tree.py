@@ -2,8 +2,9 @@ from collections import defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
 from enum import Enum
-from typing import Literal, Sequence
+from typing import Any, Literal, Sequence
 
+from frozendict import frozendict
 import numpy as np
 
 from tree.honest_region import honest_region
@@ -673,7 +674,13 @@ def union_tree(trees: dict[int, BaseNode | None]) -> None:
 
 
 def reset_tree(trees: dict[int, BaseNode | None]) -> None:
+    already_done: set[int] = set()
+    
     def reset_tree(node: BaseNode):
+        if id(node) in already_done:
+            return
+        already_done.add(id(node))
+        
         node.data = {}
         for link in node.links:
             link.data = {}
@@ -722,4 +729,98 @@ def delete_single_choices(trees: dict[int, BaseNode | None]) -> None:
     for tree in trees.values():
         if tree is not None:
             delete_single_node(tree)
-                
+
+def simplify_trees(trees: dict[int, BaseNode | None]) -> None:
+    already_simpl: set[int] = set()
+    id_to_ident: dict[int, int] = {}
+    simple_nodes: dict[frozenset[tuple[Slot, str, frozendict[str, Any], int]], int] = {}
+    l_simple_nodes: list[BaseNode] = []
+    
+    
+    def simpl_tree(node: BaseNode) -> tuple[int, BaseNode]:
+        if id(node) in already_simpl:
+            return id_to_ident[id(node)], node
+        already_simpl.add(id(node))
+        
+        link_desc: set[tuple[Slot, str, tuple[frozendict[str, Any], ...], int]] = set()
+        for link in node.links:
+            identif, new_node = simpl_tree(link.node)
+            link.node = new_node
+            link_desc.add(
+                (
+                    node.slot,
+                    link.printer,
+                    tuple(
+                        frozendict({
+                            "action": act.action.value,
+                            "reference_slot": act.reference_slot,
+                            "slot": act.slot,
+                        })
+                        for act in link.actions
+                    ),
+                    identif,
+                )
+            )
+        
+        desc_frozen = frozenset(link_desc)
+        if desc_frozen in simple_nodes:
+            identif = simple_nodes[desc_frozen]
+            id_to_ident[id(l_simple_nodes[identif])] = identif
+            return identif, l_simple_nodes[identif]
+        
+        identif = len(l_simple_nodes)
+        simple_nodes[desc_frozen] = identif
+        l_simple_nodes.append(node)
+        id_to_ident[id(node)] = identif
+        return identif, node
+    
+    todos: dict[int, BaseNode] = {}
+    for slot, tree in trees.items():
+        if tree is not None:
+            todos[slot] = simpl_tree(tree)[1]
+    
+    for v, k in todos.items():
+        todos[v] = k
+
+def aggressive_cut(trees: dict[int, BaseNode | None]) -> None:
+    already_simpl: set[int] = set()
+    id_to_ident: dict[int, int] = {}
+    simple_nodes: dict[frozenset[tuple[str, int]], int] = {}
+    l_simple_nodes: list[BaseNode] = []
+    
+    
+    def simpl_tree(node: BaseNode) -> tuple[int, BaseNode]:
+        if id(node) in already_simpl:
+            return id_to_ident[id(node)], node
+        already_simpl.add(id(node))
+        
+        link_desc: set[tuple[str, int]] = set()
+        for link in node.links:
+            identif, new_node = simpl_tree(link.node)
+            link.node = new_node
+            link_desc.add(
+                (
+                    link.printer,
+                    identif,
+                )
+            )
+        
+        desc_frozen = frozenset(link_desc)
+        if desc_frozen in simple_nodes:
+            identif = simple_nodes[desc_frozen]
+            id_to_ident[id(l_simple_nodes[identif])] = identif
+            return identif, l_simple_nodes[identif]
+        
+        identif = len(l_simple_nodes)
+        simple_nodes[desc_frozen] = identif
+        l_simple_nodes.append(node)
+        id_to_ident[id(node)] = identif
+        return identif, node
+    
+    todos: dict[int, BaseNode] = {}
+    for slot, tree in trees.items():
+        if tree is not None:
+            todos[slot] = simpl_tree(tree)[1]
+    
+    for v, k in todos.items():
+        todos[v] = k

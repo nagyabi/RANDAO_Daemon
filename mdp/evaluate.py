@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import Callable
 
@@ -10,8 +11,8 @@ from mdp.distribution import (
     compress_distribution,
     max_dists,
 )
-from tree.tree import generate_tree, union_tree
-from tree.utils import BaseLink, BaseNode, EvalEntry
+from tree.tree import aggressive_cut, delete_single_choices, generate_tree, simplify_trees, union_tree
+from tree.utils import BaseLink, BaseNode, EvalEntry, Slot
 from utils import SLOTS_PER_EPOCH
 
 
@@ -435,22 +436,164 @@ def dp(start: BaseNode) -> int:
     count(start)
     return node_to_count[id(start)]
     
+def count_slots(node: BaseNode) -> dict[Slot, int]:
+    result: dict[Slot, int] = defaultdict(int)
+    already_counted: set[int] = set()
+    
+    def count(v: BaseNode):
+        if id(v) in already_counted:
+            return
+        already_counted.add(id(v))
+        
+        result[v.slot] += 1
+        for l in v.links:
+            count(l.node)
+
+    count(node)
+
+    return dict(result)    
+
+def count_link_slot_stats(v: BaseNode) -> dict[tuple[int, int], int]:
+    result: dict[tuple[int, int], int] = defaultdict(int)
+    already_counted: set[int] = set()
+    
+    def count(v: BaseNode):
+        if id(v) in already_counted:
+            return
+        already_counted.add(id(v))
+        
+        for l in v.links:
+            count(l.node)
+            result[(v.slot.num, l.node.slot.num)] += 1
+    
+    count(v)
+    return result
+
+def visualize_graph(node: BaseNode):
+    from pyvis.network import Network
+    net = Network(
+        height="900px",
+        width="100%",
+        directed=True,
+        bgcolor="#111",
+        font_color="white"
+    )
+
+    
+    nodes: list[tuple[str, int]] = []
+    #    ("A", 5),
+    #    ("B", 4),
+    #    ("C", 4),
+    #    ("D", 3),
+    #    ("E", 2),
+    #]
+    # base_level = node.slot.num
+
+    edges: list[tuple[str, str, str]] = []
+    #    ("A", "B", "1010"),
+    #    ("A", "C", "11"),
+    #    ("B", "D", ""),
+    #    ("C", "D", "001"),
+    #    ("D", "E", "0"),
+    #]
+    id_to_vert: dict[int, str] = {}
+    
+    def build_graph(v: BaseNode) -> str:
+        if id(v) in id_to_vert:
+            return id_to_vert[id(v)]
+
+        label = str(len(nodes))
+        nodes.append((label, v.slot.num))
+        for l in v.links:
+            assert v.slot.num <= l.node.slot.num
+            o_id = build_graph(l.node)
+            edges.append((label, o_id, l.printer))
+        
+        
+        id_to_vert[id(v)] = label
+        return label
+    
+    build_graph(node)
+    print("GRAPH BUILDED")
+    print(f"{len(nodes)=}")
+    print(f"{len(edges)=}")
+
+    for node, level in nodes:
+        net.add_node(
+            node,
+            label=node,
+            y=-level * 150,
+            fixed={"y": True},
+            physics=False
+        )
+
+    for u, v, bits in edges:
+        net.add_edge(
+            u,
+            v,
+            label=bits,                 # keep graph clean
+            title=f"printer: {bits}", # hover tooltip
+            arrows="to"
+        )
+    
+
+    net.toggle_physics(False)
+    net.write_html("dag.html", open_browser=True)
+    
 
 if __name__ == "__main__":
-    alpha = 0.44
+    alpha = 0.45
 
     dist = binom_compressed(alpha, 8)
-    attack_string = "AAAHHHAAAHAAHAAAHHAAA.A"  # AHHHAHAH
+    attack_string = "AHAAAHHHAAAHAAHAAAHHAAA.A"  # AHHHAHAH
     trees = generate_tree(
         attack_string, alphas=[alpha] * len(attack_string.split(".")[0])
     )
 
     union_tree(trees)
     print("TREE PRODUCED")
-    tree = trees[min([k for k, v in trees.items() if v is not None])]
+    min_slot = min([k for k, v in trees.items() if v is not None])
+    tree = trees[min_slot]
     print(f"{count_vert(tree)=}")
     print(f"{count_leaves(tree)=}")
     print(f"{dp(tree):_}")
+    
+    print("CUTTING...")
+    delete_single_choices(trees)
+    tree = trees[min_slot]
+    print(f"{count_vert(tree)=}")
+    print(f"{count_leaves(tree)=}")
+    print(f"{dp(tree):_}")
+    print("EXTRA CUTTING...")
+    simplify_trees(trees)
+    tree = trees[min_slot]
+    print(f"{count_vert(tree)=}")
+    print(f"{count_leaves(tree)=}")
+    print(f"{dp(tree):_}")
+    
+    
+    """
+    print("AGGRESSIVE CUTTING...")
+    aggressive_cut(trees)
+    tree = trees[min_slot]
+    print(f"{count_vert(tree)=}")
+    print(f"{count_leaves(tree)=}")
+    print(f"{dp(tree):_}")
+    """
+    
+    
+    dist = count_slots(tree)
+    data = sorted(dist.items(), key=lambda x: x[0])
+    for sl, occ in data:
+        print(f"{sl} => {occ}")
+        
+    link_stats = count_link_slot_stats(tree)
+    link_sorted = sorted(link_stats.items(), key=lambda x: x[0])
+    for (fr_sl, to_sl), c in link_sorted:
+        print(f"({fr_sl} -> {to_sl}) => {c}")
+    
+    
+    visualize_graph(tree)
     exit(0)
     result = produce_friendly_tree(
         attack_string=attack_string,
