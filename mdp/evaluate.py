@@ -3,6 +3,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Callable
 
+from frozendict import frozendict
 import numpy as np
 from mdp.distribution import (
     ApproximatedDistribution,
@@ -11,7 +12,7 @@ from mdp.distribution import (
     compress_distribution,
     max_dists,
 )
-from tree.tree import aggressive_cut, delete_single_choices, generate_tree, simplify_trees, union_tree
+from tree.tree import aggressive_cut, cut_printer, delete_single_choices, generate_tree, simplify_trees, union_tree
 from tree.utils import BaseLink, BaseNode, EvalEntry, Slot
 from utils import SLOTS_PER_EPOCH
 
@@ -128,6 +129,125 @@ def evaluate(
 
     evaluate_rec(node, printers)
 
+
+def evaluate_fast(
+    attack_string: str,
+    trees: dict[int, BaseNode[EvalEntry[T_Distribution]] | None],
+    base_dist: T_Distribution,
+    node: BaseNode[EvalEntry[T_Distribution]],
+    sacrifice_func: Callable[[int, str], int] | None = None,
+):
+    before, _ = attack_string.split(".")
+    slot_0 = SLOTS_PER_EPOCH - len(before)
+    l_bef = len(before)
+
+    def sacrifice(printer_slot: int, printer: str) -> int:
+        # assert len(before[printer_slot - slot_0:]) == len(printer), f"{before=} {printer=} {slot_0=}"
+        return sum([a == "A" and p == "N" for a, p in zip(before[printer_slot - slot_0:], printer)])
+
+    if sacrifice_func is None:
+        sacrifice_func = sacrifice
+
+    def known(printer: str, slot: int) -> bool:
+        # assert len(printer) >= l_bef
+        
+        # assert len(printer[len(printer) - 1 - (SLOTS_PER_EPOCH - slot) :]) == len(before[slot - slot_0 :]), f"{printer=} {before=} {slot=} {slot_0=}"
+        return all(
+            [
+                a == "A" or p == "N"
+                for a, p in zip(before[::-1][:max(0, 32 - slot)], printer[::-1][:max(0, 32 - slot)])
+            ]
+        )
+
+    def evaluate_rec(
+        node: BaseNode[EvalEntry[T_Distribution]]
+    ) -> BaseLink[EvalEntry[T_Distribution]] | None:
+        if node.data:
+            return
+        
+        if node.reduced:
+            assert not node.links
+            assert node.slot.num not in trees
+
+            
+            node.data[""] = EvalEntry(
+                {
+                    "": base_dist
+                },
+            )
+            return
+        
+
+        for link in node.links:
+            # new_printers: frozenset[str] = frozenset(
+            #     {(prefix + link.printer)[:l_bef] for prefix in new_prefixes}
+            # )
+            evaluate_rec(link.node)
+
+        curr_slot = node.slot.num + node.slot.phase
+
+        
+        eval_entry = EvalEntry[T_Distribution]()
+
+        for link in node.links:
+            sac = sacrifice_func(node.printer_slot, link.printer)
+            assert node.printer_slot + len(link.printer) == link.node.printer_slot
+            # new_prefix: str = (prefix + link.printer)[:l_bef]
+            link.data[""] = EvalEntry(
+                distributions={},
+                const_min=link.node.data[""].const_min - sac,
+            )
+            # link_slot = link.node.slot.num + link.node.slot.phase
+
+            unknown_dists: list[T_Distribution] = [
+                dist
+                for printer, dist in link.node.data[
+                    ""
+                ].distributions.items()
+                if not known(link.printer + printer, curr_slot)
+            ]
+            if unknown_dists:
+                unknown_dist = max_dists(unknown_dists).increase_sacrifice(sac)
+            else:
+                unknown_dist = None
+
+            any_known = False
+            for printer, dist in link.node.data[""].distributions.items():
+                
+                new_printer = link.printer + printer
+                if known(new_printer, curr_slot):
+                    any_known = True
+                    new_dist = dist.increase_sacrifice(sac)
+                    if unknown_dist:
+                        new_dist = new_dist.max_unknown(unknown_dist)
+                    
+                    
+                    link.data[""].distributions[new_printer] = new_dist
+                    if new_printer in eval_entry.distributions:
+                        eval_entry.distributions[new_printer] = (
+                            eval_entry.distributions[new_printer].max_same(new_dist)
+                        )
+                    else:
+                        eval_entry.distributions[new_printer] = new_dist
+
+            if not any_known:
+                assert unknown_dist is not None, f"{node.slot=} {node.printer_slot=} {link.printer=} {link.node.slot=} {link.node.printer_slot=}"
+                link.data[""].const_min = max(
+                    link.data[""].const_min, unknown_dist.expected_value()
+                )
+            eval_entry.const_min = max(
+                eval_entry.const_min, link.data[""].const_min
+            )
+
+        for printer in list(eval_entry.distributions):
+            eval_entry.distributions[printer] = eval_entry.distributions[
+                printer
+            ].max_const(eval_entry.const_min)
+
+        node.data[""] = eval_entry
+        assert all(len(d) == 32 - node.printer_slot for d in eval_entry.distributions)
+
+    evaluate_rec(node)
 
 class ComputationalTree(ABC):
     idx: int
@@ -469,6 +589,45 @@ def count_link_slot_stats(v: BaseNode) -> dict[tuple[int, int], int]:
     count(v)
     return result
 
+def count_printer_slot_stats(v: BaseNode) -> dict[tuple[int, int], int]:
+    result: dict[tuple[int, int], int] = defaultdict(int)
+    already_counted: set[int] = set()
+    
+    def count(v: BaseNode):
+        if id(v) in already_counted:
+            return
+        already_counted.add(id(v))
+        
+        for l in v.links:
+            count(l.node)
+            result[(v.printer_slot, l.node.printer_slot)] += 1
+    
+    count(v)
+    return result
+
+def count_no_new_edges(attack_string: str, v: BaseNode) -> None:
+    before = attack_string.split(".")[0]
+    slot_0 = 32 - len(before)
+    result: int = 0
+    already_counted: set[int] = set()
+    
+    def count(v: BaseNode):
+        nonlocal result
+        if id(v) in already_counted:
+            return
+        already_counted.add(id(v))
+        
+        
+        for l in v.links:
+            count(l.node)
+            result += int("H" in before[v.slot.num + v.slot.phase - slot_0: l.node.slot.num + l.node.slot.phase - slot_0])
+    
+    count(v)
+    return result
+
+def label(v: BaseNode):
+    pass
+
 def visualize_graph(node: BaseNode):
     from pyvis.network import Network
     net = Network(
@@ -503,9 +662,10 @@ def visualize_graph(node: BaseNode):
             return id_to_vert[id(v)]
 
         label = str(len(nodes))
-        nodes.append((label, v.slot.num))
+        nodes.append((label, 2 * v.printer_slot + v.slot.num * 2 + v.slot.phase))# v.slot.num * 2 + v.slot.phase))
         for l in v.links:
             assert v.slot.num <= l.node.slot.num
+            assert v.slot < l.node.slot or l.printer
             o_id = build_graph(l.node)
             edges.append((label, o_id, l.printer))
         
@@ -517,6 +677,8 @@ def visualize_graph(node: BaseNode):
     print("GRAPH BUILDED")
     print(f"{len(nodes)=}")
     print(f"{len(edges)=}")
+    
+
 
     for node, level in nodes:
         net.add_node(
@@ -538,6 +700,7 @@ def visualize_graph(node: BaseNode):
     
 
     net.toggle_physics(False)
+    
     net.write_html("dag.html", open_browser=True)
     
 
@@ -545,7 +708,7 @@ if __name__ == "__main__":
     alpha = 0.45
 
     dist = binom_compressed(alpha, 8)
-    attack_string = "AHAAAHHHAAAHAAHAAAHHAAA.A"  # AHHHAHAH
+    attack_string = "AHAAAHHHAAAHAAHAAAHHAAA.A"  # AHHHAHAH "AAHAAAHHAAA.A"#
     trees = generate_tree(
         attack_string, alphas=[alpha] * len(attack_string.split(".")[0])
     )
@@ -570,7 +733,27 @@ if __name__ == "__main__":
     print(f"{count_vert(tree)=}")
     print(f"{count_leaves(tree)=}")
     print(f"{dp(tree):_}")
+    print("AGAIN...")
+    delete_single_choices(trees)
+    cut_printer(trees)
+    tree = trees[min_slot]
+    print(f"{count_vert(tree)=}")
+    print(f"{count_leaves(tree)=}")
+    print(f"{dp(tree):_}")
     
+    
+    print("==========")
+    print(f"{count_no_new_edges(attack_string, tree)=}")
+    print("==========")
+    covered: set[int] = set()
+    def count_one_out(v: BaseNode):
+        if id(v) in covered:
+            return
+        covered.add(id(v))
+        assert len(v.links) != 1
+        assert len(v.links) == len(set(l.printer for l in v.links))
+        for l in v.links:
+            count_one_out(l.node)
     
     """
     print("AGGRESSIVE CUTTING...")
@@ -587,7 +770,7 @@ if __name__ == "__main__":
     for sl, occ in data:
         print(f"{sl} => {occ}")
         
-    link_stats = count_link_slot_stats(tree)
+    link_stats = count_printer_slot_stats(tree)
     link_sorted = sorted(link_stats.items(), key=lambda x: x[0])
     for (fr_sl, to_sl), c in link_sorted:
         print(f"({fr_sl} -> {to_sl}) => {c}")

@@ -9,7 +9,7 @@ from scipy.stats import binom
 
 import numpy as np
 from tqdm import tqdm
-from mdp.evaluate import evaluate
+from mdp.evaluate import evaluate, evaluate_fast
 from mdp.distribution import (
     ApproximatedDistribution,
     binom_compressed,
@@ -19,7 +19,7 @@ from mdp.distribution import (
 )
 from mdp.utils import epoch_string, optimal_slicing
 from simulation.votes import VoteSimulator
-from tree.tree import generate_tree, reset_tree, union_tree
+from tree.tree import cut_printer, delete_single_choices, generate_tree, reset_tree, simplify_trees, union_tree
 from tree.utils import BaseNode
 
 from utils import CACHE_FOLDER, SLOTS_PER_EPOCH, get_cache_folder, read_depracated
@@ -110,6 +110,9 @@ class ValueIteration:
                     attack_string=entry.attack_string, alphas=entry.votes
                 )
                 union_tree(trees)
+                delete_single_choices(trees)
+                simplify_trees(trees)
+                cut_printer(trees)
                 local_trees[entry] = trees
                 tree_cfg[f"{file_num}_tree.pkl"].append(index)
                 if (index + 1) % self.tree_batching == 0:
@@ -315,22 +318,26 @@ class ValueIteration:
                 before, _ = attack_string.attack_string.split(".")
                 trees = self.load_trees(attack_string)
                 reset_tree(trees)
+                cut_printer(trees)
+                delete_single_choices(trees)
+                simplify_trees(trees)
                 viable_slots = [
                     slot for slot, node in trees.items() if node is not None
                 ]
                 if viable_slots:
                     min_slot = min(viable_slots)
                     base_printer = "C" * (min_slot - (SLOTS_PER_EPOCH - len(before)))
-                    evaluate(
+                    
+                    
+                    evaluate_fast(
                         attack_string=attack_string.attack_string,
                         trees=trees,
-                        base_dist=lambda _: base_dist,
+                        base_dist=base_dist,
                         node=trees[min_slot],
-                        printers=frozenset({base_printer}),
-                        sacrifice_func=self.sac_function,
+                        sacrifice_func=None,
                     )
 
-                    eval_entry = trees[min_slot].data[base_printer]
+                    eval_entry = trees[min_slot].data[""]
 
                     distr: ApproximatedDistribution = max_dists(
                         list(eval_entry.distributions.values())

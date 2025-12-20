@@ -4,6 +4,8 @@ from numbers import Real
 from typing import Generic, Literal, Sequence, TypeVar
 from functools import total_ordering
 
+import numpy as np
+
 from mdp.distribution import T_Distribution
 
 
@@ -146,6 +148,7 @@ class BaseNode(Generic[T_EvalLike]):
     data: dict[str, T_EvalLike] = field(
         default_factory=dict
     )  # prefix -> eval_entry
+    printer_slot: int = None
 
     def print(self, intend: str = ""):
         print(f"{intend}STATE")
@@ -153,6 +156,43 @@ class BaseNode(Generic[T_EvalLike]):
         print(f"{intend}Links:")
         for link in self.links:
             link.print(intend=intend + "  ")
+
+@dataclass
+class SimpleVertex:
+    id: int
+    slot: int
+    printer_slot: int
+    links: list[int]
+    
+
+@dataclass
+class SimpleEdge:
+    id: int
+    printer_len: int
+    printer: int
+    node: int
+
+def serialize_tree(vertices: list[SimpleVertex], edges: list[SimpleEdge]):
+    # vertices and edges shall be sorted based on id=0..
+    vec_slots = np.array([v.slot for v in vertices], dtype=np.uint32)
+    vec_printer_slots = np.array([v.printer_slot for v in vertices], dtype=np.uint32)
+    vec_to_start = np.zeros_like(vec_slots)
+    edge_printer_lens = np.array([e.printer_len for e in edges], dtype=np.uint32)
+    edge_printers = np.array([e.printer for e in edges], dtype=np.uint32)
+    connection_offset: list[int] = []
+    for v in vertices:
+        vec_to_start[v.id] = len(connection_offset)
+        for l in v.links:
+            connection_offset.append(l)
+    
+    return (
+        vec_slots,
+        vec_printer_slots,
+        vec_to_start,
+        np.array(connection_offset),
+        edge_printer_lens,
+        edge_printers,
+    )
 
 
 @dataclass

@@ -6,12 +6,12 @@ import torch
 from tqdm import tqdm
 from ai.base import BaseTask, DiffTask, ValueTask
 from ai.eval import best_model, best_model_with_name, load_model
-from mdp.distribution import ApproximatedDistribution, max_dists
-from mdp.evaluate import evaluate
+from mdp.distribution import ApproximatedDistribution, DistInterpolation, max_dists
+from mdp.evaluate import evaluate, evaluate_fast
 from mdp.utils import all_known, epoch_string
 from simulation.action_transformer import ActionTransformer
 from simulation.votes import VoteSimulator
-from tree.tree import generate_tree, reset_tree, union_tree
+from tree.tree import cut_printer, delete_single_choices, generate_tree, reset_tree, simplify_trees, union_tree
 from tree.utils import BaseNode, EvalEntry, Slot
 from utils import DATASET_FOLDER, SLOTS_PER_EPOCH, get_commit_and_parents, read_depracated
 from simulation.engine import Engine
@@ -88,15 +88,16 @@ def infer(
         diff_values: list[float] = pickle.load(f)
     # base_dist = all_dist[0]
 
-    def eval_data(data: EvalEntry[ApproximatedDistribution]) -> float:
-        if not data.distributions:
-            return data.const_min
-        distr = max_dists(list(data.distributions.values()))
-        return distr.max_const(data.const_min).expected_value()
+    
 
     # generator = np.random.default_rng(seed=0)
     measurements: list[int] = []
     sacrifices: list[int] = []
+    
+    base_interpolations = {
+        diff: DistInterpolation(dist.distribution) for diff, dist in all_dist.items()
+    }
+    
     for i in tqdm(range(num_rounds)):
         attack_string = epoch_e[-size_postfix:] + "." + epoch_e_plus_one[0]
         alphas = votes_e[-size_postfix:]
@@ -105,6 +106,9 @@ def infer(
         )
 
         union_tree(trees)
+        delete_single_choices(trees)
+        simplify_trees(trees)
+        cut_printer(trees)
         if all(tree is None for tree in trees.values()):
             epoch_e, votes_e = epoch_e_plus_one, votes_e_plus_one
             epoch_e_plus_one, votes_e_plus_one = (epoch_string(alpha), votes())
@@ -148,14 +152,23 @@ def infer(
         )
 
         def sacrifice(printer: str) -> int:
-            assert len(printer) >= l_bef
+            assert len(printer) == l_bef
             return sum([a == "A" and p == "N" for a, p in zip(before, printer)])
+
+        def sacrifice_allow(printer: str) -> int:
+            assert len(printer) <= l_bef
+            return sum([a == "A" and p == "N" for a, p in zip(before[::-1], printer[::-1])])
 
         slot_0 = SLOTS_PER_EPOCH - l_bef
         general_prefix = "C" * (min_slot - slot_0)
 
         knowledge: dict[str, tuple[str, list[float]]] = {}
-        evaled_knowledge: dict[str, ApproximatedDistribution] = {}
+        indexes: dict[str, float] = {}
+        
+        def eval_data(data: EvalEntry[ApproximatedDistribution], printer: str) -> float:
+            max_knowns: list[float] = [DistInterpolation(dist.distribution).f(indexes[printer + pr]) for pr, dist in data.distributions.items()]
+            return max(max_knowns + [data.const_min])
+        
         tree = trees[min_slot]
         assert tree is not None
 
@@ -167,6 +180,22 @@ def infer(
         tensor_votes_e_plus_one = torch.tensor(votes_e_plus_one[-size_postfix:]).to(
             device
         )
+        diff = torch.argmax(
+            diff_model(bin_e_plus_one, tensor_votes_e_plus_one)
+        ).item()
+        
+        reset_tree(trees)
+        
+        evaluate_fast(
+            attack_string=attack_string,
+            trees=trees,
+            base_dist=all_dist[diff],
+            node=tree,
+            sacrifice_func=None,
+        )
+        
+        #def quant(val: float, distribution: ApproximatedDistribution) -> float:
+        #    
 
         while not tree.reduced:
             needs_knowledge = all_known(
@@ -188,48 +217,35 @@ def infer(
 
             bin_arr = torch.tensor(bin_arr).to(device)
             votes_arr = torch.tensor(votes_arr).to(device)
-            diff = torch.argmax(
-                diff_model(bin_e_plus_one, tensor_votes_e_plus_one)
-            ).item()
+            
             if len(bin_arr):
                 predicted = model_base(bin_arr, votes_arr)
 
                 for pred, new_knowledge in zip(predicted, needs_knowledge):
                     val = knowledge[new_knowledge][0].count("A")
 
-                    evaled_knowledge[new_knowledge] = ApproximatedDistribution(
-                        np.array(
-                            [
-                                val
-                                + float(pred)
-                                + (
-                                    diff_values[diff]
-                                    if knowledge[new_knowledge][0][0] == "A"
-                                    else 0
-                                )
-                            ]
-                            * dist_len,
-                            dtype=np.float64,
+                    indexes[new_knowledge] = float(base_interpolations[diff].f_inv(
+                        val
+                        + float(pred)
+                        + (
+                            diff_values[diff]
+                            if knowledge[new_knowledge][0][0] == "A"
+                            else 0
                         )
-                    )  #
+                        # - sacrifice(new_knowledge)
+                    ))
+                
 
-            def dists(state: str):
-                return (
-                    evaled_knowledge[state[:l_bef]]
-                    if state[:l_bef] in knowledge
-                    else all_dist[diff]
-                )
+            #def dists(state: str):
+            #    return (
+            #        evaled_knowledge[state[:l_bef]]
+            #        if state[:l_bef] in knowledge
+            #        else all_dist[diff]
+            #    )
 
-            evaluate(
-                attack_string=attack_string,
-                trees=trees,
-                base_dist=dists,
-                node=tree,
-                printers=frozenset({printer}),
-                sacrifice_func=None,
-            )
+            
 
-            best_link = max(tree.links, key=lambda link: eval_data(link.data[printer]))
+            best_link = max(tree.links, key=lambda link: eval_data(link.data[""], printer[:l_bef]))
             actions = best_link.actions
             transformer.append(actions)
 
@@ -246,7 +262,7 @@ def infer(
                 print()
                 print()
                 raise e
-            reset_tree(trees)
+            
 
         sac = sacrifice(printer)
         reward = epoch_e.count("A") - sac
@@ -270,12 +286,16 @@ def infer(
         )
         assert engine_reward == reward
 
+        # print(f"{epoch_e[-size_postfix:]}")
+        # print(f"{printer}")
+        # print()
         epoch_e = epoch_e_plus_one
         votes_e = votes_e_plus_one
         if printer in knowledge:
             epoch_e_plus_one, votes_e_plus_one = knowledge[printer]
         else:
             epoch_e_plus_one, votes_e_plus_one = (epoch_string(alpha), votes())
+        
         if i % 10 == 0:
             print(
                 sum(measurements) / len(measurements) / SLOTS_PER_EPOCH,
@@ -379,6 +399,12 @@ def infer_slot_capture(
             )
 
             union_tree(trees)
+            delete_single_choices(trees)
+            simplify_trees(trees)
+            print("CUTTING...")
+            cut_printer(trees)
+            print("CUTTING DONE...")
+            
             if all(tree is None for tree in trees.values()):
                 epoch_e, votes_e = epoch_e_plus_one, votes_e_plus_one
                 epoch_e_plus_one, votes_e_plus_one = (epoch_string(alpha), votes())
