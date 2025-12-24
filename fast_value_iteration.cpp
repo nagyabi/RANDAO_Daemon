@@ -34,6 +34,11 @@ Distribution Distribution::move(uint32_t new_printer, uint32_t printer_len, doub
 
 void max_dists(double a[SIZE], double b[SIZE])
 {
+    // Given 2 distributions with monotonically growing a, b
+    // determined by a[X] and b[Y] where X, Y are independent
+    // uniform prob. variables, we copy their maximum distribution to a
+    // Note that we approximate it so it has length SIZE
+    
     int i = 0;
     int j = 0;
     
@@ -69,6 +74,76 @@ void max_dists(double a[SIZE], double b[SIZE])
         j++;
     }
     
+    i = 0;
+    double weighted_avg = 0.0;
+    uint32_t weights = 0;
+    for (int k = 0; k < 2 * SIZE; k++)
+    {
+        if (weights + probs[k] >= SIZE)
+        {
+            a[i++] = (weighted_avg + (double)(SIZE - weights) * values[k]) / (double)SIZE;
+            weights = weights + probs[k] - SIZE; // this must be smaller than SIZE, because probs[k] <= SIZE and that the prev weights < SIZE
+            weighted_avg = (double)weights * values[k];
+        }
+        else
+        {
+            weights += probs[k];
+            weighted_avg += (double)probs[k] * values[k];
+        }
+    }
+    // i must be SIZE
+}
+
+void max_unknown(double dist[SIZE], double values[SIZE])
+{
+    double sum = 0.0;
+    for (int i = 0; i < SIZE; i++)
+    {
+        sum += dist[i];
+    }
+    sum /= SIZE;
+
+    values[0] = sum;
+    
+    double unit = 1 / SIZE;
+    for (int i = 1; i < SIZE; i++)
+    {
+        values[i] = values[i - 1] + (dist[i] - dist[i - 1]) * (double)i * unit;
+    }
+}
+
+void apply_max_unknown(double known[SIZE], double unknown[SIZE], double y_vals[SIZE])
+{
+    int i = -1;
+    for (int j = 0; j < SIZE; j++)
+    {
+        while(i + 1 < SIZE && unknown[i + 1] <= known[j])
+        {
+            i++;
+        }
+
+        double prev = known[j];
+
+        if (i == -1)
+        {
+            known[j] = unknown[0];
+        }
+        else if (i + 1 < SIZE)
+        {
+            known[j] = y_vals[i] + (y_vals[i + 1] - y_vals[i]) / (unknown[i + 1] - unknown[i]) * (known[j] - unknown[i]);
+        }
+        else
+        {
+            known[j] = y_vals[i] + known[j] - unknown[i];
+        }
+
+        // TODO DELETE
+        if (known[j] < prev)
+        {
+            printf("ERROR 1");
+            exit(1);
+        }
+    }
 }
 
 using EdgeDists = std::pmr::vector<Distribution>;
