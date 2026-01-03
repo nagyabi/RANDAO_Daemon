@@ -1,6 +1,7 @@
 import os
 import pickle
 from frozendict import frozendict
+from matplotlib import pyplot as plt
 import numpy as np
 import torch
 from tqdm import tqdm
@@ -263,7 +264,8 @@ def infer(
                 print()
                 raise e
             
-
+        plt.hist(indexes.values())
+        plt.show()
         sac = sacrifice(printer)
         reward = epoch_e.count("A") - sac
         measurements.append(reward)
