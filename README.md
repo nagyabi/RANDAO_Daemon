@@ -12,17 +12,19 @@ We compare our results with the papers [Forking the RANDAO](https://eprint.iacr.
 
 WARNING: The previous 2 works assumed that the adversary has the same amount of voting power in every slot, while RANDAO Daemon uses a more accurate distribution of `adversarial proposers`/`committee`.
 
-| Stake of the adversary | Forking the RANDAO | Slot à la carte | RANDAO Daemon |
-| :---------------------:|:------------------:|:---------------:|:-------------:|
-| 5%                     | 5.05%              | 5.07%           | 5.16%         |
-| 10%                    | 10.19%             | 10.23%          | 10.57%        |
-| 15%                    | 15.42%             | 15.51%          | 15.78%        |
-| 20%                    | 20.95%             | 21.00%          | 21.37%        |
-| 25%                    | 26.60%             | 26.80%          | 27.97%        |
-| 30%                    | 32.83%             | 33.43%          | 36.09%        |
-| 35%                    | 40.28%             | 44.36%          | 50.01%        |
-| 40%                    | 47.49%             | 53.08%          | 58.30%        |
-| 45%                    | 53.77%             | 60.00%          | 63.20%        |
+| Stake of the adversary | Forking the RANDAO | Slot à la carte | RANDAO Daemon | Selfish Mining |
+| :---------------------:|:------------------:|:---------------:|:-------------:|:--------------:|
+| 5%                     | 5.05%              | 5.07%           | 5.16%         | 5.24%          |
+| 10%                    | 10.19%             | 10.23%          | 10.57%        | 10.92%         |
+| 15%                    | 15.42%             | 15.51%          | 15.78%        | 17.01%         |
+| 20%                    | 20.95%             | 21.00%          | 21.37%        | 23.51%         |
+| 25%                    | 26.60%             | 26.80%          | 27.97%        | 30.48%         |
+| 30%                    | 32.83%             | 33.43%          | 36.09%        | 38.06%         |
+| 35%                    | 40.28%             | 44.36%          | 50.01%        | 46.55%         |
+| 40%                    | 47.49%             | 53.08%          | 58.30%        | 56.74%         |
+| 45%                    | 53.77%             | 60.00%          | 63.20%        | 70.94%         |
+
+<img src="./images/comparison.png" alt="RANDAO Daemon" width="75%">
 
 ## Setup
 
