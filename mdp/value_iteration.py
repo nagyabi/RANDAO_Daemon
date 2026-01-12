@@ -90,21 +90,72 @@ class ValueIteration:
             for _ in range(amount)
         ]
 
+    def save(self):
+         with open(self.cache_file, "wb") as f:
+                
+            pickle.dump(
+                (
+                    self.base_strings,
+                    self.attack_strings,
+                    self.iteration_num,
+                    self.end_string_to_diff,
+                    self.base_values,
+                    self.values,
+                    self.diff_to_dist,
+                ),
+                f,
+            )
+    
+    def save_safe(self):
+        try:
+            self.save()
+        except KeyboardInterrupt as kb:
+            print("Interrupted while dumping... Retrying once more...")
+            self.save()
+            raise kb
+
     def build_trees(self) -> None:
         tree_config_path = os.path.join(self.cache_folder, "tree_paths.json")
 
         tree_cfg: dict[str, list[int]] = {"0_tree.pkl": []}
+        
         if os.path.exists(tree_config_path):
             with open(tree_config_path, "r") as f:
                 tree_cfg = json.load(f)
-        else:
+        
+        idxs_so_far = {
+            index
+            for indices in tree_cfg.values()
+            for index in indices
+        }
+        
+        todo_idxs: set[int] = set()
+        if os.path.exists(tree_config_path):
+            for fname in tree_cfg:
+                if not os.path.exists(os.path.join(self.cache_folder, fname)):
+                    todo_idxs.update(tree_cfg[fname])
+                    print(f"Corrupt: {fname}")
+        
+        for idx, _ in enumerate(self.attack_strings):
+            if idx not in idxs_so_far:
+                todo_idxs.add(idx)
+        
+        todo_idxs = sorted(todo_idxs)
+        if todo_idxs:
             local_trees: dict[AttackStringVotes, dict[int, BaseNode | None]] = {}
+            
             file_num = 0
+            while os.path.exists(os.path.join(self.cache_folder, f"{file_num}_tree.pkl")):
+                file_num += 1
+
+            
+            indexed_todos: list[tuple[int, AttackStringVotes]] = [(idx, self.attack_strings[idx]) for idx in todo_idxs]
+            
 
             for index, entry in tqdm(
-                enumerate(self.attack_strings),
+                indexed_todos,
                 desc="Trees",
-                total=len(self.attack_strings),
+                total=len(indexed_todos),
             ):
                 trees = generate_tree(
                     attack_string=entry.attack_string, alphas=entry.votes
@@ -114,31 +165,59 @@ class ValueIteration:
                 simplify_trees(trees)
                 cut_printer(trees)
                 local_trees[entry] = trees
+                tree_cfg[f"{file_num}_tree.pkl"] = tree_cfg.get(f"{file_num}_tree.pkl", [])
                 tree_cfg[f"{file_num}_tree.pkl"].append(index)
+                try:
+                    with open(tree_config_path, "w") as f:
+                        json.dump(tree_cfg, f)
+                except KeyboardInterrupt as kb:
+                    print("Interrupted while saving...")
+                    print("Retrying...")
+                    with open(tree_config_path, "w") as f:
+                        json.dump(tree_cfg, f)
+                    raise kb
                 if (index + 1) % self.tree_batching == 0:
+                    try:
+                        with open(
+                            os.path.join(self.cache_folder, f"{file_num}_tree.pkl"), "wb"
+                        ) as f:
+                            pickle.dump(local_trees, f)
+                    except KeyboardInterrupt as kb:
+                        print("Interrupted while saving...")
+                        print("Retrying...")
+                        with open(
+                            os.path.join(self.cache_folder, f"{file_num}_tree.pkl"), "wb"
+                        ) as f:
+                            pickle.dump(local_trees, f)
+                        raise kb
+                    local_trees = {}
+                    file_num += 1
+            if local_trees:
+                try:
                     with open(
                         os.path.join(self.cache_folder, f"{file_num}_tree.pkl"), "wb"
                     ) as f:
                         pickle.dump(local_trees, f)
-                    local_trees = {}
-                    file_num += 1
-                    tree_cfg[f"{file_num}_tree.pkl"] = []
-            with open(tree_config_path, "w") as f:
-                json.dump(tree_cfg, f)
-            assert not os.path.exists(self.cache_file)
-            with open(self.cache_file, "wb") as f:
-                pickle.dump(
-                    (
-                        self.base_strings,
-                        self.attack_strings,
-                        self.iteration_num,
-                        self.end_string_to_diff,
-                        self.base_values,
-                        self.values,
-                        self.diff_to_dist,
-                    ),
-                    f,
-                )
+                except KeyboardInterrupt as kb:
+                    print("Interrupted while saving...")
+                    print("Retrying...")
+                    with open(
+                        os.path.join(self.cache_folder, f"{file_num}_tree.pkl"), "wb"
+                    ) as f:
+                        pickle.dump(local_trees, f)
+                    raise kb
+
+            try:
+                with open(tree_config_path, "w") as f:
+                    json.dump(tree_cfg, f)
+            except KeyboardInterrupt as kb:
+                print("Interrupted while saving...")
+                print("Retrying...")
+                with open(tree_config_path, "w") as f:
+                    json.dump(tree_cfg, f)
+                raise kb
+            # assert not os.path.exists(self.cache_file) or corrupted
+            self.save_safe()
         self.tree_config = {
             self.attack_strings[index]: os.path.join(self.cache_folder, path)
             for path, indices in tree_cfg.items()
@@ -192,6 +271,9 @@ class ValueIteration:
             for attack_string in self.attack_strings:
                 self.values[0][0.0][attack_string] = 0.0
             self.diff_to_dist = {1: {0.0: base(self.alpha, self.dist_compression_size)}}
+        
+        self.save_safe()
+        
         self.build_trees()
 
     def iteration(self) -> None:
@@ -369,19 +451,7 @@ class ValueIteration:
         while self.iteration_num <= until:
             self.iteration()
 
-        with open(self.cache_file, "wb") as f:
-            pickle.dump(
-                (
-                    self.base_strings,
-                    self.attack_strings,
-                    self.iteration_num,
-                    self.end_string_to_diff,
-                    self.base_values,
-                    self.values,
-                    self.diff_to_dist,
-                ),
-                f,
-            )
+            self.save_safe()
 
 
 def main():

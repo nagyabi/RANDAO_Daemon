@@ -1,3 +1,4 @@
+import math
 import os
 import pickle
 from frozendict import frozendict
@@ -9,7 +10,7 @@ from ai.base import BaseTask, DiffTask, ValueTask
 from ai.eval import best_model, best_model_with_name, load_model
 from mdp.distribution import ApproximatedDistribution, DistInterpolation, max_dists
 from mdp.evaluate import evaluate, evaluate_fast
-from mdp.utils import all_known, epoch_string
+from mdp.utils import all_known, epoch_string, epoch_string_parallel
 from simulation.action_transformer import ActionTransformer
 from simulation.votes import VoteSimulator
 from tree.tree import cut_printer, delete_single_choices, generate_tree, reset_tree, simplify_trees, union_tree
@@ -17,6 +18,26 @@ from tree.utils import BaseNode, EvalEntry, Slot
 from utils import DATASET_FOLDER, SLOTS_PER_EPOCH, get_commit_and_parents, read_depracated
 from simulation.engine import Engine
 
+DIST_LEN = 128
+SAMPLE_NUM_FOR_ELEMENTS = 1 << 20
+MAX_CUDA = 1 << 20
+
+
+import torch
+
+def generate_data(model_base, alpha: float, size_postfix: int, batch_size: int, diff_value: float, N: int, votes: VoteSimulator, device: torch.device | str):
+    all_votes = votes.parallel_torch(N, device)
+    all_epoch_strings = epoch_string_parallel(N, alpha, device)
+    b = 0
+    preds: list[torch.Tensor] = []
+    while b < N:
+        cpred = model_base(all_epoch_strings[b:b+batch_size,-size_postfix:], all_votes[b:b+batch_size,-size_postfix:])
+        preds.append(cpred)
+        b += batch_size
+    
+    values = torch.cat(preds) + torch.sum(all_epoch_strings, dim=1) + all_epoch_strings[:, 0] * diff_value
+    values_arr = values.detach().cpu().numpy()
+    return values_arr, all_epoch_strings, all_votes
 
 def infer(
     number_of_validators: int,
@@ -95,8 +116,35 @@ def infer(
     measurements: list[int] = []
     sacrifices: list[int] = []
     
+    M = DIST_LEN * SAMPLE_NUM_FOR_ELEMENTS
+    
+    
+    true_dists: list[ApproximatedDistribution] = []
+    for diff, diff_value in enumerate(diff_values):
+        collected: list[np.ndarray] = []
+        s = 0
+        
+        bar = tqdm(
+            total=math.ceil(M / MAX_CUDA),
+            desc=f"Data generation",
+        )
+        while s < M:
+            coll, _, _ =  generate_data(model_base, alpha, size_postfix, 1024, diff_value, min(M - s, MAX_CUDA), votes, device) # data hygene
+            collected.append(coll)
+            s += len(coll)
+            bar.update(1)
+        bar.close()
+        synthetic_values = np.concatenate(collected)
+        sorted_arr = np.sort(synthetic_values)
+        dist = np.zeros(DIST_LEN, dtype=np.float64)
+        
+        for chunk in range(DIST_LEN):
+            dist[chunk] = np.average(sorted_arr[chunk * SAMPLE_NUM_FOR_ELEMENTS: (chunk + 1) * SAMPLE_NUM_FOR_ELEMENTS])
+            
+        true_dists.append(ApproximatedDistribution(dist))
+    
     base_interpolations = {
-        diff: DistInterpolation(dist.distribution) for diff, dist in all_dist.items()
+        diff: DistInterpolation(dist.distribution) for diff, dist in enumerate(true_dists)
     }
     
     for i in tqdm(range(num_rounds)):
@@ -190,7 +238,7 @@ def infer(
         evaluate_fast(
             attack_string=attack_string,
             trees=trees,
-            base_dist=all_dist[diff],
+            base_dist=true_dists[diff],
             node=tree,
             sacrifice_func=None,
         )
@@ -261,11 +309,11 @@ def infer(
                 print()
                 print(f"Error in {attack_string} - {votes_e}")
                 print()
-                print()
+                print() 
                 raise e
             
-        plt.hist(indexes.values())
-        plt.show()
+        # plt.hist(indexes.values())
+        # plt.show()
         sac = sacrifice(printer)
         reward = epoch_e.count("A") - sac
         measurements.append(reward)
