@@ -346,12 +346,12 @@ def infer(
         else:
             epoch_e_plus_one, votes_e_plus_one = (epoch_string(alpha), votes())
         
-        if i % 10 == 0:
-            print(
-                sum(measurements) / len(measurements) / SLOTS_PER_EPOCH,
-                "-",
-                sum(sacrifices) / len(sacrifices),
-            )
+        #if i % 100000 == 0:
+        #    print(
+        #        sum(measurements) / len(measurements) / SLOTS_PER_EPOCH,
+        #        "-",
+        #        sum(sacrifices) / len(sacrifices),
+        #    )
     assert len(measurements) == num_rounds
     assert len(sacrifices) == num_rounds
     return sum(measurements) / len(measurements)

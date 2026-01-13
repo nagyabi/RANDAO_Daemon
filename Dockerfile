@@ -13,6 +13,12 @@ COPY requirements.txt .
 RUN python -m pip install --upgrade pip setuptools wheel \
  && pip install --no-cache-dir -r requirements.txt
 
+COPY fast_value_iteration.cpp .
+COPY setup.py .
+
+
+RUN python setup.py build_ext --inplace
+
 EXPOSE 8001
 
 CMD ["bash"]
