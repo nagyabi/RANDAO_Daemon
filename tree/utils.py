@@ -1,8 +1,10 @@
 from dataclasses import dataclass, field
 from enum import Enum
 from numbers import Real
-from typing import Generic, Literal, Sequence
+from typing import Generic, Literal, Sequence, TypeVar
 from functools import total_ordering
+
+import numpy as np
 
 from mdp.distribution import T_Distribution
 
@@ -107,7 +109,7 @@ class ActionSlot:
     slot: Slot
     reference_slot: int | None = None
 
-
+T_EvalLike = TypeVar("T_EvalLike")
 @dataclass
 class EvalEntry(Generic[T_Distribution]):
     distributions: dict[str, T_Distribution] = field(
@@ -116,12 +118,13 @@ class EvalEntry(Generic[T_Distribution]):
     const_min: float = float("-inf")
 
 
+
 @dataclass
-class BaseLink(Generic[T_Distribution]):
+class BaseLink(Generic[T_EvalLike]):
     actions: Sequence[ActionSlot]
-    printer: Sequence[Literal["C", "N"]]
-    node: "BaseNode[T_Distribution]"
-    data: dict[str, EvalEntry[T_Distribution]] = field(
+    printer: str
+    node: "BaseNode[T_EvalLike]"
+    data: dict[str, T_EvalLike] = field(
         default_factory=dict
     )  # prefix -> eval_entry
 
@@ -138,13 +141,14 @@ class BaseLink(Generic[T_Distribution]):
 
 
 @dataclass
-class BaseNode(Generic[T_Distribution]):
+class BaseNode(Generic[T_EvalLike]):
     slot: Slot
-    links: list[BaseLink[T_Distribution]]
+    links: list[BaseLink[T_EvalLike]]
     reduced: bool  # whether its reduced to a previous state
-    data: dict[str, EvalEntry[T_Distribution]] = field(
+    data: dict[str, T_EvalLike] = field(
         default_factory=dict
     )  # prefix -> eval_entry
+    printer_slot: int = None
 
     def print(self, intend: str = ""):
         print(f"{intend}STATE")
@@ -152,6 +156,43 @@ class BaseNode(Generic[T_Distribution]):
         print(f"{intend}Links:")
         for link in self.links:
             link.print(intend=intend + "  ")
+
+@dataclass
+class SimpleVertex:
+    id: int
+    slot: int
+    printer_slot: int
+    links: list[int]
+    
+
+@dataclass
+class SimpleEdge:
+    id: int
+    printer_len: int
+    printer: int
+    node: int
+
+def serialize_tree(vertices: list[SimpleVertex], edges: list[SimpleEdge]):
+    # vertices and edges shall be sorted based on id=0..
+    vec_slots = np.array([v.slot for v in vertices], dtype=np.uint32)
+    vec_printer_slots = np.array([v.printer_slot for v in vertices], dtype=np.uint32)
+    vec_to_start = np.zeros_like(vec_slots)
+    edge_printer_lens = np.array([e.printer_len for e in edges], dtype=np.uint32)
+    edge_printers = np.array([e.printer for e in edges], dtype=np.uint32)
+    connection_offset: list[int] = []
+    for v in vertices:
+        vec_to_start[v.id] = len(connection_offset)
+        for l in v.links:
+            connection_offset.append(l)
+    
+    return (
+        vec_slots,
+        vec_printer_slots,
+        vec_to_start,
+        np.array(connection_offset),
+        edge_printer_lens,
+        edge_printers,
+    )
 
 
 @dataclass
@@ -190,7 +231,7 @@ class LongForkPossib:
     actions: list[ActionSlot]
     fork_printer: str
     regret_printer: str
-    withheld_blocks: tuple[int]
+    withheld_blocks: tuple[int, ...]
 
 
 @dataclass
@@ -201,7 +242,7 @@ class LongForkEntry(LongForkPossib):
 def fork_between(
     act_latest: LongForkEntry, roi: str, slot_start: int
 ) -> list[LongForkPossib]:
-    res: list[LongForkEntry] = []
+    res: list[LongForkPossib] = []
     num_of_as = roi.count("A")
     for cfg in range(2**num_of_as):
         b_cfg = bin(cfg)[2:].rjust(num_of_as, "0")

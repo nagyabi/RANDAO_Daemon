@@ -94,6 +94,57 @@ class ApproximatedDistribution:
     def max_const(self, const: float) -> "ApproximatedDistribution":
         return ApproximatedDistribution(np.maximum(self.distribution, const))
 
+class DistInterpolation:
+    def __init__(self, array: np.ndarray):
+        v = np.asanyarray(array, dtype=np.float64)
+        n = len(v)
+        
+        self.x_k = np.arange(2 * n + 1) * 0.5 - 0.5
+        self.y_k = np.zeros(2 * n + 1)
+        
+        self.y_k[1::2] = v
+        
+        m = np.empty(n - 1)
+
+        vel = v[1:] - v[:-1]
+        assert n > 2
+        acc = (v[2:] - 2 * v[1:-1] + v[:-2]) * 0.5
+        m[1:] = acc * -0.25 + vel[1:] * 0.5 + v[1:-1]
+        acc_0 = (v[2] - 2 * v[1] + v[0]) * 0.5
+        m[0] = acc_0 * -0.25 + vel[0] * 0.5 + v[0]
+        
+
+        m = np.clip(m, v[:-1], v[1:])
+        self.y_k[2:-2:2] = m
+        self.y_k[0] = self.y_k[1] * 2 - self.y_k[2]
+        self.y_k[-1] = self.y_k[-2] * 2 - self.y_k[-3]
+        
+        
+    def f(self, x):
+        return np.interp(x, self.x_k, self.y_k)
+
+    def f_inv(self, y):
+        return np.interp(y, self.y_k, self.x_k)
+
+"""
+class DistInterpolation:
+    def __init__(self, array: np.ndarray):
+        N = len(array)
+        self.points: dict[float, float] = {0.0: float(array[0])}
+        acc_0 = float(array[2] - 2 * array[1] + array[0]) / 2
+        self.points[0.5] = float(max(min(acc_0 * 0.5 * (0.5 - 1) + (array[1] - array[0]) * 0.5 + array[0], array[1]), array[0]))
+        self.points[-0.5] = 2 * self.points[0] - self.points[0.5]
+        
+        for i, val in enumerate(array[1:-1], start=1):
+            val = float(val)
+            self.points[float(i)] = val
+            acc = (array[i + 1] - 2 * val  + array[i - 1]) / 2
+            vel = array[i + 1] - val
+            self.points[i + 0.5] = float(max(min(acc * 0.5 * (0.5 - 1) + vel * 0.5 + val, array[i+1]), val))
+
+        self.points[N-1.] = float(array[-1])
+        self.points[N-0.5] = 2 * self.points[N-1.] - self.points[N-1.5]
+"""
 
 def compress_distribution(
     distribution: Sequence[float],

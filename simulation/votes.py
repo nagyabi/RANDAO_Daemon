@@ -1,6 +1,7 @@
 import os
 import pickle
 import random
+import torch
 
 import numpy as np
 from tqdm import tqdm
@@ -47,12 +48,25 @@ class VoteSimulator:
         arr = random.choice(self.data)
         random.shuffle(arr)
         return arr
+    
+    def parallel_torch(self, N: int, device):
+        input_data = torch.tensor(self.data, dtype=torch.float32, device=device)
+        
+
+        n, m = input_data.shape
+        row_indices = torch.randint(0, n, (N,), device=device)
+        sampled_data = input_data[row_indices]
+        random_offsets = torch.rand(N, m, device=device)
+        permutation_indices = torch.argsort(random_offsets, dim=1)
+        result = torch.gather(sampled_data, 1, permutation_indices)
+        
+        return result
 
 
 if __name__ == "__main__":
     N = 1_000_000
-    alpha = 0.2
+    alpha = 0.5
     simulator = VoteSimulator(N, int(N * alpha))
     simulator.grind(1_000)
-    for _ in range(100000):
-        (simulator())
+    #for _ in range(100000):
+    print(torch.sum(simulator.parallel_torch(10, "cuda"), dim=1))

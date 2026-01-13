@@ -1,10 +1,10 @@
 import numpy as np
 import pytest
 
-from mdp.evaluate import evaluate
+from mdp.evaluate import evaluate, evaluate_fast
 from mdp.distribution import ApproximatedDistribution, binom_compressed, max_dists
 from mdp.utils import all_known
-from tree.tree import generate_tree, reset_tree, union_tree
+from tree.tree import cut_printer, delete_single_choices, generate_tree, reset_tree, simplify_trees, union_tree
 from tree.utils import BaseNode, EvalEntry
 from utils import SLOTS_PER_EPOCH
 
@@ -35,6 +35,7 @@ arguments_eval = [
     ("AHAHA.H", [0.44] * 5),
     ("AAHAA.H", [0.17] * 5),
     ("AHAAAHAH.A", [0.22] * 8),
+    ("AAAHHAAHAAH.A", [0.421] * 11)
 ]
 
 
@@ -44,7 +45,7 @@ def test_evaluate(attack_string: str, alphas: list[float]):
     dist_len = 16
     base_dist = binom_compressed(alpha, dist_len)
 
-    trees: dict[int, BaseNode[ApproximatedDistribution] | None] = generate_tree(
+    trees: dict[int, BaseNode[EvalEntry[ApproximatedDistribution]] | None] = generate_tree(
         attack_string, alphas=alphas
     )
 
@@ -129,3 +130,51 @@ def test_evaluate(attack_string: str, alphas: list[float]):
         measurements.append(reward - sacrifice(printer))
     avg = sum(measurements) / len(measurements)
     assert abs(avg - exp_val) < 0.07
+
+
+@pytest.mark.parametrize("attack_string, alphas", arguments_eval)
+def test_equivalence(attack_string: str, alphas: list[float]):
+    alpha = alphas[0]
+    dist_len = 8
+    base_dist = binom_compressed(alpha, dist_len)
+
+    trees: dict[int, BaseNode[EvalEntry[ApproximatedDistribution]] | None] = generate_tree(
+        attack_string, alphas=alphas
+    )
+
+    union_tree(trees)
+    min_slot = min([slot for slot, tree in trees.items() if tree is not None])
+    before, after = attack_string.split(".")
+    l_bef = len(before)
+    slot_0 = SLOTS_PER_EPOCH - l_bef
+    general_prefix = "C" * (min_slot - slot_0)
+
+    evaluate(
+        attack_string=attack_string,
+        trees=trees,
+        base_dist=lambda _: base_dist,
+        node=trees[min_slot],
+        printers=frozenset({general_prefix}),
+        sacrifice_func=None,
+    )
+    eval_entry = trees[min_slot].data[general_prefix]
+    distr = max_dists(list(eval_entry.distributions.values()))
+    distr = distr.max_const(eval_entry.const_min)
+    exp_val = distr.expected_value()
+    
+    reset_tree(trees)
+    cut_printer(trees)
+    delete_single_choices(trees)
+    simplify_trees(trees)
+    evaluate_fast(
+        attack_string=attack_string,
+        trees=trees,
+        base_dist=base_dist,
+        node=trees[min_slot],
+    )
+    
+    eval_entry = trees[min_slot].data[""]
+    distr = max_dists(list(eval_entry.distributions.values()))
+    distr = distr.max_const(eval_entry.const_min)
+    exp_val_diff = distr.expected_value()
+    assert exp_val == exp_val_diff

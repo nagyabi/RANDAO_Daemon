@@ -8,3 +8,10 @@ plan.txt
 .runs
 *.json
 extract.py
+extract2.py
+*overleaf.txt
+*.html
+*.js
+*.css
+/build
+*.so

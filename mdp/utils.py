@@ -1,5 +1,6 @@
 from typing import Sequence
 import numpy as np
+import torch
 
 from utils import SLOTS_PER_EPOCH
 
@@ -7,6 +8,8 @@ from utils import SLOTS_PER_EPOCH
 def epoch_string(alpha: float) -> str:
     return "".join(["A" if ch == 1 else "H" for ch in np.random.binomial(1, alpha, SLOTS_PER_EPOCH)])
 
+def epoch_string_parallel(N: int, alpha: float, device):
+    return torch.bernoulli(torch.full((N, SLOTS_PER_EPOCH), alpha, device=device, dtype=torch.float32))
 
 def cut_to_attack_string(two_epoch: str, size_postfix: int, size_prefix: int) -> str:
     epoch_e, epoch_e_plus = two_epoch.split(".")
