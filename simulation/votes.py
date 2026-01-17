@@ -49,6 +49,16 @@ class VoteSimulator:
         random.shuffle(arr)
         return arr
     
+    def parallel(self, N: int):
+        n, m = self.data_arr.shape
+        row_indices = np.random.randint(0, n, size=N)
+        sampled_data = self.data_arr[row_indices]
+        random_offsets = np.random.rand(N, m)
+        permutation_indices = np.argsort(random_offsets, axis=1)
+        row_grid = np.arange(N)[:, None]
+        result = sampled_data[row_grid, permutation_indices]
+        return result
+    
     def parallel_torch(self, N: int, device):
         input_data = torch.tensor(self.data, dtype=torch.float32, device=device)
         

@@ -818,7 +818,7 @@ def convert_to_simple(node: BaseNode) -> tuple[list[SimpleVertex], list[SimpleEd
         edge_ids: list[int] = []
         for link in v.links:
             out_v = convert(link.node)
-            bit_str = link.printer.replace("C", "1").replace("N", "0")
+            bit_str = link.printer.replace("C", "1").replace("N", "0")[::-1]
             edges.append(
                 SimpleEdge(
                     id=id_edge,
