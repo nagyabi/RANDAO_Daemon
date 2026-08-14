@@ -263,15 +263,15 @@ def train_all():
         number_of_validators=1_000_000,
         dataset_name="empty",
         size_postfix=20,
-        variant=DiffTask(2),
+        variant=BaseTask(),
         batch_size=32,
         lr=1e-4,
-        epochs=500,
+        epochs=1000,
         save_every=5,
         slot_capture=False,
         zero_class_mult=1.5,
-        splitting=False,
-        realistic_votes=False,
+        splitting=True,
+        realistic_votes=True,
     )
 
 if __name__ == "__main__":

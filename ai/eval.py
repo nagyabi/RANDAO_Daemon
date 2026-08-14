@@ -244,21 +244,21 @@ def plot_predictions(
 
 if __name__ == "__main__":
     dataset_name = "empty"
-    number_of_adv_validators = 100050 # 300050# -1 # int(1_000_000 * 0.25)
+    number_of_adv_validators = 400000 # 100050 # 300050# -1 # int(1_000_000 * 0.25)
     number_of_validators = 1_000_000
-    variant = BaseTask() # DiffTask(2)  # BaseTask()  # ValueTask(2, "H")
+    variant = DiffTask(2)  # ValueTask(2, "H")
     deprecated_commits = get_commit_and_parents(
         read_depracated(),
     )
     model_entry = best_model(
         
-        number_of_adv_validators=-1,
+        number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
         variant=variant,
         dataset_name=dataset_name,
         depracated_commits=deprecated_commits,
-        splitting=False,
-        realistic_votes=False
+        splitting=True,
+        realistic_votes=True
     )
     print(f"{model_entry=}")
     print()
@@ -267,8 +267,8 @@ if __name__ == "__main__":
         model_entry=model_entry,
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
-        splitting=False,
-        realistic_votes=False,
+        splitting=True,
+        realistic_votes=True,
         dataset_name=dataset_name,
         input_size=20,
         variant=variant,

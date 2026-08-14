@@ -17,3 +17,4 @@ extract2.py
 *.so
 *.zip
 *.log
+*.csv
