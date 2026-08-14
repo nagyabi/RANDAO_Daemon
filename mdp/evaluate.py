@@ -689,13 +689,20 @@ def visualize_graph(node: BaseNode):
             physics=False
         )
 
-    for u, v, bits in edges:
+    for i, (u, v, bits) in enumerate(edges):
+        roundness = 0.2 + (i % 5) * 0.1
+        
         net.add_edge(
             u,
             v,
             label=bits,                 # keep graph clean
             title=f"printer: {bits}", # hover tooltip
-            arrows="to"
+            arrows="to",
+            smooth={
+                "enabled": True,
+                "type": "curvedCW" if i % 2 == 0 else "curvedCCW",
+                "roundness": roundness
+            }
         )
     
 
@@ -705,12 +712,12 @@ def visualize_graph(node: BaseNode):
     
 
 if __name__ == "__main__":
-    alpha = 0.45
+    alpha = 0.20002
 
     dist = binom_compressed(alpha, 8)
-    attack_string = "AHAAAHHHAAAHAAHAAAHHAAA.A"  # AHHHAHAH "AAHAAAHHAAA.A"#
+    attack_string = "AHA.H"#"AHAAAHHHAAAHAAHAAAHHAAA.A"  # AHHHAHAH "AAHAAAHHAAA.A"#
     trees = generate_tree(
-        attack_string, alphas=[alpha] * len(attack_string.split(".")[0])
+        attack_string, alphas=[alpha] * len(attack_string.split(".")[0]), splitting=False
     )
 
     union_tree(trees)

@@ -1,6 +1,8 @@
 import math
 import os
 import pickle
+import time
+from typing import Callable
 from frozendict import frozendict
 from matplotlib import pyplot as plt
 import numpy as np
@@ -12,20 +14,20 @@ from mdp.distribution import ApproximatedDistribution, DistInterpolation, max_di
 from mdp.evaluate import evaluate, evaluate_fast
 from mdp.utils import all_known, epoch_string, epoch_string_parallel
 from simulation.action_transformer import ActionTransformer
-from simulation.votes import VoteSimulator
+from simulation.votes import IVotes, SingularVotes, VoteSimulator
 from tree.tree import cut_printer, delete_single_choices, generate_tree, reset_tree, simplify_trees, union_tree
 from tree.utils import BaseNode, EvalEntry, Slot
-from utils import DATASET_FOLDER, SLOTS_PER_EPOCH, get_commit_and_parents, read_depracated
+from utils import DATASET_FOLDER, SLOTS_PER_EPOCH, get_commit_and_parents, path_format, read_depracated
 from simulation.engine import Engine
 
 DIST_LEN = 128
-SAMPLE_NUM_FOR_ELEMENTS = 1 << 20
+SAMPLE_NUM_FOR_ELEMENTS = 1 << 22
 MAX_CUDA = 1 << 20
 
 
 import torch
 
-def generate_data(model_base, alpha: float, size_postfix: int, batch_size: int, diff_value: float, N: int, votes: VoteSimulator, device: torch.device | str):
+def generate_data(model_base, alpha: float, size_postfix: int, batch_size: int, diff_value: float, N: int, votes: IVotes, device: torch.device | str):
     all_votes = votes.parallel_torch(N, device)
     all_epoch_strings = epoch_string_parallel(N, alpha, device)
     b = 0
@@ -42,13 +44,16 @@ def generate_data(model_base, alpha: float, size_postfix: int, batch_size: int, 
 def infer(
     number_of_validators: int,
     number_of_adv_validators: int,
+    splitting: bool,
+    realistic_votes: bool,
     dataset: str,
     diff_clusters: int,
     size_postfix: int,
     num_rounds: int,
     votes_sample: int,
     deprecated_commits: list[str],
-) -> float:
+    understand_in_minutes: bool = False
+) -> tuple[float, int]:
 
     dist_len = 8
     alpha = number_of_adv_validators / number_of_validators
@@ -57,6 +62,8 @@ def infer(
     diff_model_entry = best_model(
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
+        splitting=splitting,
+        realistic_votes=realistic_votes,
         variant=DiffTask(diff_clusters),
         dataset_name=dataset,
         depracated_commits=deprecated_commits,
@@ -70,6 +77,8 @@ def infer(
     base_entry = best_model(
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
+        splitting=splitting,
+        realistic_votes=realistic_votes,
         variant=BaseTask(),
         dataset_name=dataset,
         depracated_commits=deprecated_commits,
@@ -82,10 +91,14 @@ def infer(
         device=device,
         variant=BaseTask(),
     ).eval()
-    votes = VoteSimulator(
-        num_of_all=number_of_validators,
-        num_of_adv=number_of_adv_validators,
-    )
+    votes: IVotes
+    if realistic_votes:
+        votes = VoteSimulator(
+            num_of_all=number_of_validators,
+            num_of_adv=number_of_adv_validators,
+        )
+    else:
+        votes = SingularVotes(alpha=number_of_adv_validators / number_of_validators)
     votes.grind(votes_sample)
     epoch_e = epoch_string(alpha)
     votes_e = votes()
@@ -95,7 +108,7 @@ def infer(
 
     dataset_path = dist_path = os.path.join(
         DATASET_FOLDER,
-        f"adv={number_of_adv_validators},all={number_of_validators}",
+        path_format(adv=number_of_adv_validators, all_vals=number_of_validators, splitting=splitting, realistic_votes=realistic_votes),
         dataset,
     )
 
@@ -147,11 +160,35 @@ def infer(
         diff: DistInterpolation(dist.distribution) for diff, dist in enumerate(true_dists)
     }
     
-    for i in tqdm(range(num_rounds)):
+    refresh: Callable[[int | float], int | float]
+    until: Callable[[int | float], bool]
+    
+    if understand_in_minutes:
+        start = time.perf_counter()
+        refresh = lambda i: time.perf_counter()
+        until = lambda i: i < start + 60 * num_rounds
+        i = start
+        bar = tqdm(desc="Infer (%)", total=100)
+        def update_bar(i: int | float):
+            perc = int((i - start) / 60 / num_rounds * 100)
+            if bar.n != perc:
+                bar.n = perc
+                bar.refresh()
+    else:
+        refresh = lambda i: i + 1
+        until = lambda i: i < num_rounds
+        i = 0
+        bar = tqdm(desc="Infer", total=num_rounds)
+        def update_bar(i: int | float):
+            bar.update(1)
+    
+    rs = 0
+    while until(i):
+        rs += 1
         attack_string = epoch_e[-size_postfix:] + "." + epoch_e_plus_one[0]
         alphas = votes_e[-size_postfix:]
         trees: dict[int, BaseNode[EvalEntry[ApproximatedDistribution]] | None] = generate_tree(
-            attack_string, alphas=alphas
+            attack_string, alphas=alphas, splitting=splitting,
         )
 
         union_tree(trees)
@@ -159,10 +196,11 @@ def infer(
         simplify_trees(trees)
         cut_printer(trees)
         if all(tree is None for tree in trees.values()):
-            epoch_e, votes_e = epoch_e_plus_one, votes_e_plus_one
-            epoch_e_plus_one, votes_e_plus_one = (epoch_string(alpha), votes())
             measurements.append(epoch_e.count("A"))
             sacrifices.append(0)
+            epoch_e, votes_e = epoch_e_plus_one, votes_e_plus_one
+            epoch_e_plus_one, votes_e_plus_one = (epoch_string(alpha), votes())
+            
             continue
         min_slot = min([slot for slot, tree in trees.items() if tree is not None])
         before, after = attack_string.split(".")
@@ -352,14 +390,20 @@ def infer(
         #        "-",
         #        sum(sacrifices) / len(sacrifices),
         #    )
-    assert len(measurements) == num_rounds
-    assert len(sacrifices) == num_rounds
-    return sum(measurements) / len(measurements)
+        i = refresh(i)
+        update_bar(i)
+    
+    if not understand_in_minutes:
+        assert len(measurements) == num_rounds
+        assert len(sacrifices) == num_rounds
+    return sum(measurements) / len(measurements), rs
 
 
 def infer_slot_capture(
     number_of_validators: int,
     number_of_adv_validators: int,
+    splitting: bool,
+    realistic_votes: bool,
     dataset: str,
     diff_clusters: int,
     size_postfix: int,
@@ -376,6 +420,8 @@ def infer_slot_capture(
     diff_model_entry = best_model(
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
+        splitting=splitting,
+        realistic_votes=realistic_votes,
         variant=DiffTask(diff_clusters),
         dataset_name=dataset,
         depracated_commits=deprecated_commits,
@@ -389,6 +435,8 @@ def infer_slot_capture(
     base_entry = best_model(
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
+        splitting=splitting,
+        realistic_votes=realistic_votes,
         variant=BaseTask(),
         dataset_name=dataset,
         depracated_commits=deprecated_commits,
@@ -401,16 +449,20 @@ def infer_slot_capture(
         device=device,
         variant=BaseTask(),
     ).eval()
-    votes = VoteSimulator(
-        num_of_all=number_of_validators,
-        num_of_adv=number_of_adv_validators,
-    )
+    votes: IVotes
+    if realistic_votes:
+        votes = VoteSimulator(
+            num_of_all=number_of_validators,
+            num_of_adv=number_of_adv_validators,
+        )
+    else:
+        votes = SingularVotes(alpha=number_of_adv_validators / number_of_validators)
     votes.grind(votes_sample)
     epoch_e = epoch_string(alpha)
 
     dataset_path = dist_path = os.path.join(
         DATASET_FOLDER,
-        f"adv={number_of_adv_validators},all={number_of_validators}",
+        path_format(adv=number_of_adv_validators, all_vals=number_of_validators, splitting=splitting, realistic_votes=realistic_votes),
         dataset,
     )
 
@@ -445,7 +497,7 @@ def infer_slot_capture(
             attack_string = epoch_e[-size_postfix:] + "." + epoch_e_plus_one[0]
             alphas = votes_e[-size_postfix:]
             trees: dict[int, BaseNode[EvalEntry[ApproximatedDistribution]] | None] = generate_tree(
-                attack_string, alphas=alphas
+                attack_string, alphas=alphas, splitting=splitting,
             )
 
             union_tree(trees)
@@ -649,6 +701,8 @@ if __name__ == "__main__":
     res = infer_slot_capture(
         number_of_validators=1_000_000,
         number_of_adv_validators=int(0.25 * 1_000_000),
+        splitting=True,
+        realistic_votes=True,
         dataset="fifa3",
         diff_clusters=2,
         size_postfix=15,

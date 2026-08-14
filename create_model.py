@@ -13,10 +13,10 @@ from ai.train import train
 from ai.base import BaseTask, DiffTask
 from ai.data_split import split_data
 from mdp.value_iteration import ValueIteration
-from utils import DATASET_FOLDER, RUN_FOLDER, get_commit_and_parents, read_depracated
+from utils import DATASET_FOLDER, RUN_FOLDER, SLOTS_PER_EPOCH, get_commit_and_parents, path_format, read_depracated
 
 
-def pipeline(
+def run_job(
     number_of_validators: int,
     number_of_adv_validators: int,
     size_postfix: int,
@@ -39,6 +39,9 @@ def pipeline(
     infer_rounds: int,
     slot_capture: bool,
     warmup_rounds: int | None,
+    splitting: bool,
+    realistic_votes: bool,
+    understand_in_minutes: bool,
 ):
     value_iteration = ValueIteration(
         size_postfix=size_postfix,
@@ -50,11 +53,13 @@ def pipeline(
         diff_cluster_size=diff_cluster_size,
         tree_batching=tree_batching,
         slot_capture=slot_capture,
+        splitting=splitting,
+        realistic_votes=realistic_votes,
     )
     value_iteration.value_iterate(iteration)
     similar_dataset_folder = os.path.join(
         DATASET_FOLDER,
-        f"adv={number_of_adv_validators},all={number_of_validators}",
+        path_format(adv=number_of_adv_validators, all_vals=number_of_validators, splitting=splitting, realistic_votes=realistic_votes),
     )
     index_path = os.path.join(similar_dataset_folder, "index.json")
     indices: list[dict[str, Any]]
@@ -74,6 +79,8 @@ def pipeline(
             and entry["clusters"] == diff_cluster_size
             and entry["name"] == dataset_name
             and entry["slot_capture"] == slot_capture
+            and entry.get("splitting", True) == splitting
+            and entry.get("realistic_votes", True) == realistic_votes
         ]
     ):
         split_data(
@@ -88,6 +95,8 @@ def pipeline(
             train_weight=train_weight,
             val_weight=val_weight,
             slot_capture=slot_capture,
+            splitting=splitting,
+            realistic_votes=realistic_votes,
         )
 
     dataset_folder = os.path.join(similar_dataset_folder, dataset_name)
@@ -99,6 +108,8 @@ def pipeline(
             model_name=f"{model_name}_{round}",
             number_of_adv_validators=number_of_adv_validators,
             number_of_validators=number_of_validators,
+            splitting=splitting,
+            realistic_votes=realistic_votes,
             dataset_name=dataset_name,
             size_postfix=size_postfix,
             variant=BaseTask(),
@@ -113,6 +124,8 @@ def pipeline(
                 model_name=f"{model_name}_zw={weight_up}_{round}",
                 number_of_adv_validators=number_of_adv_validators,
                 number_of_validators=number_of_validators,
+                splitting=splitting,
+                realistic_votes=realistic_votes,
                 dataset_name=dataset_name,
                 size_postfix=size_postfix,
                 variant=DiffTask(
@@ -135,6 +148,8 @@ def pipeline(
         result = infer_slot_capture(
             number_of_validators=number_of_validators,
             number_of_adv_validators=number_of_adv_validators,
+            splitting=splitting,
+            realistic_votes=realistic_votes,
             dataset=dataset_name,
             diff_clusters=len(diffs),
             size_postfix=size_postfix,
@@ -144,20 +159,26 @@ def pipeline(
             warmup_rounds=warmup_rounds,
         )
 
-    result = infer(
+    result, rs = infer(
         number_of_validators=number_of_validators,
         number_of_adv_validators=number_of_adv_validators,
+        splitting=splitting,
+        realistic_votes=realistic_votes,
         dataset=dataset_name,
         diff_clusters=len(diffs),
         size_postfix=size_postfix,
         num_rounds=infer_rounds,
         votes_sample=votes_sample,
         deprecated_commits=deprecated_commits,
+        understand_in_minutes=understand_in_minutes,
     )
+    normalized_result = result / SLOTS_PER_EPOCH * 100
 
     diff_model_entry = best_model(
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
+        splitting=splitting,
+        realistic_votes=realistic_votes,
         variant=DiffTask(len(diffs)),
         dataset_name=dataset_name,
         depracated_commits=deprecated_commits,
@@ -165,22 +186,36 @@ def pipeline(
     base_entry = best_model(
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
+        splitting=splitting,
+        realistic_votes=realistic_votes,
         variant=BaseTask(),
         dataset_name=dataset_name,
         depracated_commits=deprecated_commits,
     )
 
+    alpha = number_of_adv_validators / number_of_validators
     now = datetime.now()
-    formatted = now.strftime("%Y-%m-%d_%H-%M")
-    run_folder = os.path.join(RUN_FOLDER, f"{formatted}_{model_name}")
+    after = f"_{alpha * 100:.2f}"
+    formatted = now.strftime("%Y-%m-%d_%H-%M-%S")
+    run_folder = os.path.join(RUN_FOLDER, f"{formatted}_{model_name}{after}")
+    counter = 2
+    while os.path.exists(run_folder):
+        run_folder = os.path.join(RUN_FOLDER, f"{formatted}_{model_name}{after}_{counter}")
+        counter += 1
     os.makedirs(run_folder)
     result_file = os.path.join(run_folder, "result.json")
+    
     with open(result_file, "w") as f:
         json.dump(
             {
+                "alpha": alpha,
                 "inference_result": result,
+                "effective_balance": normalized_result,
+                "rounds": rs,
                 "number_of_validators": number_of_validators,
                 "number_of_adv_validators": number_of_adv_validators,
+                "splitting": splitting,
+                "realistic_votes": realistic_votes,
                 "size_postfix": size_postfix,
                 "epoch_sample_size": epoch_sample_size,
                 "votes_sample": votes_sample,
@@ -211,13 +246,27 @@ def pipeline(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Config file")
-    parser.add_argument("file", help="Path to the config file")
+    parser = argparse.ArgumentParser(description="Config file or folder")
+    parser.add_argument("path", help="Path to the config file or folder")
     args = parser.parse_args()
-    with open(args.file, "r") as f:
-        data = yaml.safe_load(f)
+    
+    path: str = args.path
+    
+    files: list[str] = []
+    if os.path.isfile(path):
+        files = [path]
+    elif os.path.isdir(path):
+        files = [os.path.join(path, file) for file in os.listdir(path)]
+    else:
+        print("No files")
+    
+    
+    for file in files:
+        print(f"Processing file {file}")
+        with open(file, "r") as f:
+            data = yaml.safe_load(f)
 
-    pipeline(**data)
+        run_job(**data)
 
 
 if __name__ == "__main__":

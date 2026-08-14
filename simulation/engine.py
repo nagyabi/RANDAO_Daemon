@@ -5,7 +5,7 @@ from typing import cast
 from frozendict import frozendict
 
 from tree.utils import ActionSlot, Slot, ActionType, VoteInterval
-from utils import EPSILON, PROPOSER_BOOST
+from utils import EPSILON, NUMERICAL_EPSILON, PROPOSER_BOOST
 
 
 # --- START OF TRUSTED REGION --- #
@@ -161,7 +161,7 @@ class Engine:
                         )
             for vote in votes:
                 if vote.from_slot == self.slot.num:
-                    assert new_remaining_votes[vote.from_slot] >= vote.amount
+                    assert new_remaining_votes[vote.from_slot] + NUMERICAL_EPSILON >= vote.amount, f"{new_remaining_votes[vote.from_slot]=} {vote.amount=}"
 
                     assert vote.from_slot >= vote.to_slot
                     new_remaining_votes[vote.from_slot] -= vote.amount

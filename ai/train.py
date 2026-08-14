@@ -13,7 +13,7 @@ import os
 from ai.base import BaseTask, DiffTask, Task
 from ai.model import Med1DNet
 from ai.data_load import get_dataloader
-from utils import DATASET_FOLDER, MODEL_FOLDER, get_current_commit
+from utils import DATASET_FOLDER, MODEL_FOLDER, get_current_commit, path_format
 
 
 def eval_data(
@@ -49,6 +49,8 @@ def train(
     size_postfix: int,
     variant: Task,
     slot_capture: bool,
+    splitting: bool,
+    realistic_votes: bool,
     batch_size=32,
     lr=1e-3,
     epochs=20,
@@ -57,13 +59,14 @@ def train(
 ):
     similar_dataset_folder = os.path.join(
         DATASET_FOLDER,
-        f"adv={number_of_adv_validators},all={number_of_validators}",
+        path_format(adv=number_of_adv_validators, all_vals=number_of_validators, splitting=splitting, realistic_votes=realistic_votes),
     )
 
     indexing_path = os.path.join(similar_dataset_folder, "index.json")
     with open(indexing_path, "r") as f:
         index_data: list[dict[str, Any]] = json.load(f)
-    matching = [entry for entry in index_data if entry["name"] == dataset_name][0]
+    matching = [entry for entry in index_data
+                if entry["name"] == dataset_name and entry.get("splitting", True) == splitting and entry.get("realistic_votes", True) == realistic_votes][0]
     assert (
         matching.get("slot_capture", False) == slot_capture
     ), f"Slot capture type ({slot_capture}) should match for dataset {dataset_name}."
@@ -71,7 +74,7 @@ def train(
     save_dir = os.path.join(
         MODEL_FOLDER,
         model_name,
-        f"adv={number_of_adv_validators},all={number_of_validators}",
+        path_format(adv=number_of_adv_validators, all_vals=number_of_validators, splitting=splitting, realistic_votes=realistic_votes),
         variant.folder(),
     )
     if os.path.exists(save_dir):
@@ -91,6 +94,8 @@ def train(
         variant,
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
+        splitting=splitting,
+        realistic_votes=realistic_votes,
         task="train",
         name=dataset_name,
         batch_size=batch_size,
@@ -100,6 +105,8 @@ def train(
         variant,
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
+        splitting=splitting,
+        realistic_votes=realistic_votes,
         task="val",
         name=dataset_name,
         batch_size=batch_size,
@@ -236,6 +243,8 @@ def train(
     metadata = {
         "adv": number_of_adv_validators,
         "all": number_of_validators,
+        "splitting": splitting,
+        "realistic_votes": realistic_votes,
         "size": size_postfix,
         "dataset_name": dataset_name,
         "name": model_name,
@@ -247,35 +256,23 @@ def train(
 
     print("Training complete. Metrics saved at:", metrics_path)
 
-
-if __name__ == "__main__":
-    dataset_name = "capt_small4"
-    alpha = 0.25
+def train_all():
     train(
-        model_name="capturer_101",
-        number_of_adv_validators=int(1_000_000 * alpha),
+        model_name="all_knowing",
+        number_of_adv_validators=-1,
         number_of_validators=1_000_000,
-        dataset_name=dataset_name,
-        size_postfix=15,
-        variant=DiffTask(2),  # BaseTask(),
+        dataset_name="empty",
+        size_postfix=20,
+        variant=DiffTask(2),
         batch_size=32,
         lr=1e-4,
         epochs=500,
         save_every=5,
-        slot_capture=True,
-        zero_class_mult=1.8,
+        slot_capture=False,
+        zero_class_mult=1.5,
+        splitting=False,
+        realistic_votes=False,
     )
 
-    train(
-        model_name="capturer_101",
-        number_of_adv_validators=int(1_000_000 * alpha),
-        number_of_validators=1_000_000,
-        dataset_name=dataset_name,
-        size_postfix=15,
-        variant=BaseTask(),
-        batch_size=32,
-        lr=5e-5,
-        epochs=500,
-        save_every=5,
-        slot_capture=True,
-    )
+if __name__ == "__main__":
+    train_all()

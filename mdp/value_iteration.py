@@ -19,7 +19,7 @@ from mdp.distribution import (
     slot_capture_dist,
 )
 from mdp.utils import epoch_string, optimal_slicing
-from simulation.votes import VoteSimulator
+from simulation.votes import IVotes, SingularVotes, VoteSimulator
 from tree.tree import convert_to_simple, cut_printer, delete_single_choices, generate_tree, reset_tree, simplify_trees, union_tree
 from tree.utils import BaseNode, serialize_tree
 
@@ -41,6 +41,9 @@ class ValueIteration:
     diff_to_dist: dict[int, dict[float, ApproximatedDistribution]]
     iteration_num: int
     slot_capture: bool
+    splitting: bool
+    realistic_votes: bool
+    votes_sim: IVotes
 
     def __init__(
         self,
@@ -53,16 +56,25 @@ class ValueIteration:
         diff_cluster_size: int,
         slot_capture: bool,
         tree_batching: int = 200,
+        splitting: bool = True,
+        realistic_votes: bool = True
     ):
         self.size_postfix = size_postfix
         self.alpha = number_of_adv_validators / number_of_validators
-        self.votes_sim = VoteSimulator(number_of_validators, number_of_adv_validators)
+        if realistic_votes:
+            self.votes_sim = VoteSimulator(number_of_validators, number_of_adv_validators)
+        else:
+            self.votes_sim = SingularVotes(alpha=number_of_adv_validators / number_of_validators)
         self.votes_sim.grind(votes_sample)
         self.epoch_sample_size = epoch_sample_size
         self.dist_compression_size = dist_compression_size
         self.diff_cluster_size = diff_cluster_size
         self.tree_batching = tree_batching
         self.slot_capture = slot_capture
+        self.splitting = splitting
+        self.realistic_votes = realistic_votes
+        
+        splitting_plus = ("" if splitting else f",splitting=False") + ("" if realistic_votes else ",realistic_votes=False")
 
         folder = os.path.join(
             CACHE_FOLDER,
@@ -72,7 +84,7 @@ class ValueIteration:
             f"size={size_postfix},"
             f"sample={epoch_sample_size},"
             f"distsize={dist_compression_size},"
-            f"clusters={diff_cluster_size}",
+            f"clusters={diff_cluster_size}" + splitting_plus,
             f"slot_capture={slot_capture}",
         )
         self.cache_folder = get_cache_folder(read_depracated(), folder)
@@ -159,7 +171,7 @@ class ValueIteration:
                 total=len(indexed_todos),
             ):
                 trees = generate_tree(
-                    attack_string=entry.attack_string, alphas=entry.votes
+                    attack_string=entry.attack_string, alphas=entry.votes, splitting=self.splitting,
                 )
                 union_tree(trees)
                 delete_single_choices(trees)

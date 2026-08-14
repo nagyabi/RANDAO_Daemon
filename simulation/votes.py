@@ -1,3 +1,5 @@
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
 import os
 import pickle
 import random
@@ -21,8 +23,17 @@ def votes(num_of_all: int, num_of_adv: int) -> list[float]:
         float(np.sum(array[i:j]) / (j - i)) for i, j in zip(limits[:-1], limits[1:])
     ]
 
+class IVotes(ABC):
+    def grind(self, up_to: int) -> None:
+        pass
 
-class VoteSimulator:
+    @abstractmethod
+    def __call__(self) -> list[float]: ...
+    
+    @abstractmethod
+    def parallel_torch(self, N: int, device) -> torch.Tensor: ...
+
+class VoteSimulator(IVotes):
     def __init__(self, num_of_all: int, num_of_adv: int):
         self.num_of_all = num_of_all
         self.num_of_adv = num_of_adv
@@ -72,6 +83,15 @@ class VoteSimulator:
         
         return result
 
+@dataclass
+class SingularVotes(IVotes):
+    alpha: float
+    
+    def __call__(self):
+        return [self.alpha] * SLOTS_PER_EPOCH
+    
+    def parallel_torch(self, N, device):
+        return torch.full(size=(N, SLOTS_PER_EPOCH), fill_value=self.alpha, device=device)
 
 if __name__ == "__main__":
     N = 1_000_000

@@ -14,6 +14,7 @@ from ai.train import eval_data
 from utils import (
     MODEL_FOLDER,
     get_commit_and_parents,
+    path_format,
     read_depracated,
 )  # assumes model + dataset in model.py
 
@@ -32,6 +33,8 @@ def best_model_with_name(
     model_name: str,
     number_of_adv_validators: int,
     number_of_validators: int,
+    splitting: bool,
+    realistic_votes: bool,
     variant: Task,
     dataset_name: str | None,
     depracated_commits: Collection[str],
@@ -39,7 +42,7 @@ def best_model_with_name(
     save_dir = os.path.join(
         MODEL_FOLDER,
         model_name,
-        f"adv={number_of_adv_validators},all={number_of_validators}",
+        path_format(adv=number_of_adv_validators, all_vals=number_of_validators, splitting=splitting, realistic_votes=realistic_votes),
         variant.folder(),
     )
     if not os.path.exists(save_dir):
@@ -98,6 +101,8 @@ def best_model_with_name(
 def best_model(
     number_of_adv_validators: int,
     number_of_validators: int,
+    splitting: bool,
+    realistic_votes: bool,
     variant: Task,
     depracated_commits: Collection[str],
     dataset_name: str | None = None,
@@ -110,6 +115,8 @@ def best_model(
                 model_name,
                 number_of_adv_validators=number_of_adv_validators,
                 number_of_validators=number_of_validators,
+                splitting=splitting,
+                realistic_votes=realistic_votes,
                 variant=variant,
                 dataset_name=dataset_name,
                 depracated_commits=depracated_commits,
@@ -140,6 +147,8 @@ def evaluate(
     model_entry: ValLossModel,
     number_of_adv_validators: int,
     number_of_validators: int,
+    splitting: bool,
+    realistic_votes: bool,
     dataset_name: str,
     input_size: int,
     variant: Task,
@@ -163,6 +172,8 @@ def evaluate(
         variant,
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
+        splitting=splitting,
+        realistic_votes=realistic_votes,
         task=task,
         name=dataset_name,
         batch_size=batch_size,
@@ -232,20 +243,22 @@ def plot_predictions(
 
 
 if __name__ == "__main__":
-    dataset_name = "capt_small4"
-    number_of_adv_validators = int(1_000_000 * 0.25)
+    dataset_name = "empty"
+    number_of_adv_validators = 100050 # 300050# -1 # int(1_000_000 * 0.25)
     number_of_validators = 1_000_000
-    variant = DiffTask(2)  # BaseTask()  # ValueTask(2, "H")
+    variant = BaseTask() # DiffTask(2)  # BaseTask()  # ValueTask(2, "H")
     deprecated_commits = get_commit_and_parents(
         read_depracated(),
     )
     model_entry = best_model(
-        # model_name="laszlo",
-        number_of_adv_validators=number_of_adv_validators,
+        
+        number_of_adv_validators=-1,
         number_of_validators=number_of_validators,
         variant=variant,
         dataset_name=dataset_name,
         depracated_commits=deprecated_commits,
+        splitting=False,
+        realistic_votes=False
     )
     print(f"{model_entry=}")
     print()
@@ -254,8 +267,10 @@ if __name__ == "__main__":
         model_entry=model_entry,
         number_of_adv_validators=number_of_adv_validators,
         number_of_validators=number_of_validators,
+        splitting=False,
+        realistic_votes=False,
         dataset_name=dataset_name,
-        input_size=15,
+        input_size=20,
         variant=variant,
         batch_size=32,
         task="val",
