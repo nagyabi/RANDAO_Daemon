@@ -10,4 +10,5 @@ def value_function(
     edge_printer_lens: NDArray[np.uint32],
     edge_printers: NDArray[np.uint32],
     distribution: NDArray[np.float32],
+    use_sac: bool,
 ) -> float: ...

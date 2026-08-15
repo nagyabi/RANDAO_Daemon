@@ -6,9 +6,10 @@ CACHE_FOLDER = ".cache"
 DATASET_FOLDER = ".dataset"
 MODEL_FOLDER = ".models"
 RUN_FOLDER = ".runs"
-EPSILON = 1e-4
+EPSILON = 2e-5
 PROPOSER_BOOST = 0.4
 SLOTS_PER_EPOCH = 32
+NUMERICAL_EPSILON = 1e-8
 
 
 def get_current_commit(repo_path="."):
@@ -93,6 +94,14 @@ def read_depracated() -> str:
     with open("DEPRACATED_COMMIT", "r") as f:
         return f.read().strip()
 
+def path_format(
+    adv: str,
+    all_vals: str,
+    splitting: bool,
+    realistic_votes: bool,
+) -> str:
+    plus = ("" if splitting else ",splitting=False") + ("" if realistic_votes else ",realistic_votes=False")
+    return f"adv={adv},all={all_vals}{plus}"
 
 if __name__ == "__main__":
     commit = get_current_commit()

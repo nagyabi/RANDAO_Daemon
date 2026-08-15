@@ -177,6 +177,7 @@ def serialize_tree(vertices: list[SimpleVertex], edges: list[SimpleEdge]):
     vec_slots = np.array([v.slot for v in vertices], dtype=np.uint32)
     vec_printer_slots = np.array([v.printer_slot for v in vertices], dtype=np.uint32)
     vec_to_start = np.zeros_like(vec_slots)
+    edge_node = np.array([e.node for e in edges], dtype=np.uint32)
     edge_printer_lens = np.array([e.printer_len for e in edges], dtype=np.uint32)
     edge_printers = np.array([e.printer for e in edges], dtype=np.uint32)
     connection_offset: list[int] = []
@@ -190,6 +191,7 @@ def serialize_tree(vertices: list[SimpleVertex], edges: list[SimpleEdge]):
         vec_printer_slots,
         vec_to_start,
         np.array(connection_offset),
+        edge_node,
         edge_printer_lens,
         edge_printers,
     )

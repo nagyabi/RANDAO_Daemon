@@ -12,6 +12,7 @@ from utils import (
     DATASET_FOLDER,
     get_cache_folder,
     get_current_commit,
+    path_format,
     read_depracated,
 )
 
@@ -28,7 +29,10 @@ def split_data(
     train_weight: float,
     val_weight: float,
     slot_capture: bool,
+    splitting: bool,
+    realistic_votes: bool,
 ):
+    splitting_plus = ("" if splitting else ",splitting=False") + ("" if realistic_votes else ",realistic_votes=False")
     folder = os.path.join(
         CACHE_FOLDER,
         "value_iteration",
@@ -37,7 +41,7 @@ def split_data(
         f"size={size_postfix},"
         f"sample={epoch_sample_size},"
         f"distsize={dist_compression_size},"
-        f"clusters={diff_cluster_size}",
+        f"clusters={diff_cluster_size}" + splitting_plus,
         f"slot_capture={slot_capture}",
     )
     cache_folder = get_cache_folder(read_depracated(), folder, write=False)
@@ -83,7 +87,7 @@ def split_data(
 
     similar_dataset_folder = os.path.join(
         DATASET_FOLDER,
-        f"adv={number_of_adv_validators},all={number_of_validators}",
+        path_format(adv=number_of_adv_validators, all_vals=number_of_validators, splitting=splitting, realistic_votes=realistic_votes),
     )
     dataset_folder = os.path.join(similar_dataset_folder, dataset_name)
     if os.path.exists(dataset_folder):
@@ -107,6 +111,8 @@ def split_data(
             "clusters": diff_cluster_size,
             "name": dataset_name,
             "slot_capture": slot_capture,
+            "splitting": splitting,
+            "realistic_votes": realistic_votes,
         }
     )
     with open(indexing_path, "w") as f:
@@ -125,6 +131,8 @@ def split_data(
         "clusters": diff_cluster_size,
         "name": dataset_name,
         "slot_capture": slot_capture,
+        "splitting": splitting,
+        "realistic_votes": realistic_votes,
         "commit": get_current_commit(),
         "value_iteration_commits": commits,
         "time": formatted,
@@ -223,17 +231,77 @@ def split_data(
             json.dump(entries, f)
 
 
+def merge_datasets(
+    dataset_name: str,
+    adv_validators: list[int],
+    number_of_validators: int,
+    splitting: bool,
+    realistic_votes: bool
+):
+    train, val, test = [], [], []
+    for number_of_adv_validators in adv_validators:
+        similar_dataset_folder = os.path.join(
+            DATASET_FOLDER,
+            path_format(adv=number_of_adv_validators, all_vals=number_of_validators, splitting=splitting, realistic_votes=realistic_votes),
+        )
+        dataset_folder = os.path.join(similar_dataset_folder, dataset_name)
+        
+        for name, container in zip(["train", "val", "test"], [train, val, test]):
+            contained = []
+            for fname in ["base.json", "diff.json", "value.json"]:
+                with open(os.path.join(dataset_folder, name, fname), "r") as f:
+                    contained.append(json.load(f))
+            container.append(contained)
+        
+        
+
+    similar_dataset_folder_final = os.path.join(
+        DATASET_FOLDER,
+        path_format(adv=-1, all_vals=number_of_validators, splitting=splitting, realistic_votes=realistic_votes),
+    )
+    dataset_folder_final = os.path.join(similar_dataset_folder_final, dataset_name)
+    
+    for name, container in zip(["train", "val", "test"], [train, val, test]):
+        dir = os.path.join(dataset_folder_final, name)
+        os.makedirs(dir)
+        for i, fname in enumerate(["base.json", "diff.json", "value.json"]):
+            with open(os.path.join(dir, fname), "w") as f:
+                json.dump([e for array in container for e in array[i]], f)
+    
+    indexing_path = os.path.join(similar_dataset_folder_final, "index.json")
+    index_data: list[dict[str, Any]] = []
+    if os.path.exists(indexing_path):
+        with open(indexing_path, "r") as f:
+            index_data = json.load(f)
+    index_data.append(
+        {
+            "adv": -1,
+            "all": number_of_validators,
+            "name": dataset_name,
+            "slot_capture": False,
+            "splitting": splitting,
+            "realistic_votes": realistic_votes,
+        }
+    )
+    with open(indexing_path, "w") as f:
+        json.dump(index_data, f, indent=2)
+    
+            
 if __name__ == "__main__":
-    split_data(
-        dataset_name="capt_small4",
-        size_postfix=15,
-        epoch_sample_size=4_000,
-        number_of_adv_validators=int(1_000_000 * 0.25),
+    merge_datasets(
+        dataset_name="empty",
+        adv_validators=[
+            50000,
+            100000,
+            150000,
+            200000,
+            250000,
+            300000,
+            350000,
+            400000,
+            450000,
+        ],
         number_of_validators=1_000_000,
-        dist_compression_size=8,
-        diff_cluster_size=2,
-        iteration=2,
-        slot_capture=True,
-        train_weight=0.8,
-        val_weight=0.19,
+        splitting=True,
+        realistic_votes=True,
     )

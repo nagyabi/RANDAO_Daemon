@@ -4,7 +4,7 @@
 
 Warning: The project is intended for educational purposes only, we do not condone harmful usage on any live systems without explicit authorization.
 
-RANDAO Daemon is a research system, which improves the effectiveness of RANDAO manipulations on Ethereum PoS. Compared to previous [works](https://eprint.iacr.org/2025/037.pdf), we used a realistic attestation model. One can verify our results through our REST API. Feel free to implement your own simulator for independent verification or use [ours](https://github.com/nagyabi/ethereum_simulation).
+RANDAO Daemon is a research system, which improves the effectiveness of RANDAO manipulations on Ethereum PoS. Compared to previous [works](https://eprint.iacr.org/2025/037.pdf), we used a realistic attestation model. One can verify our results through our REST API (Not maintained). Feel free to implement your own simulator for independent verification or use [ours](https://github.com/nagyabi/ethereum_simulation).
 
 ## Results
 
@@ -14,15 +14,15 @@ WARNING: The previous 2 works assumed that the adversary has the same amount of 
 
 | Stake of the adversary | Forking the RANDAO | Slot à la carte | RANDAO Daemon | Selfish Mining |
 | :---------------------:|:------------------:|:---------------:|:-------------:|:--------------:|
-| 5%                     | 5.05%              | 5.07%           | 5.20%         | 5.24%          |
-| 10%                    | 10.19%             | 10.23%          | 10.57%        | 10.92%         |
-| 15%                    | 15.42%             | 15.51%          | 15.78%        | 17.01%         |
-| 20%                    | 20.95%             | 21.00%          | 21.56%        | 23.51%         |
-| 25%                    | 26.60%             | 26.80%          | 27.97%        | 30.48%         |
-| 30%                    | 32.83%             | 33.43%          | 36.09%        | 38.06%         |
-| 35%                    | 40.28%             | 44.36%          | 50.01%        | 46.55%         |
-| 40%                    | 47.49%             | 53.08%          | 58.30%        | 56.74%         |
-| 45%                    | 53.77%             | 60.00%          | 63.20%        | 70.94%         |
+| 5%                     | 5.05%              | 5.07%           | 5.05%         | 5.24%          |
+| 10%                    | 10.19%             | 10.23%          | 10.20%        | 10.92%         |
+| 15%                    | 15.42%             | 15.51%          | 15.42%        | 17.01%         |
+| 20%                    | 20.95%             | 21.00%          | 20.85%        | 23.51%         |
+| 25%                    | 26.60%             | 26.80%          | 26.87%        | 30.48%         |
+| 30%                    | 32.83%             | 33.43%          | 34.15%        | 38.06%         |
+| 35%                    | 40.28%             | 44.36%          | 49.74%        | 46.55%         |
+| 40%                    | 47.49%             | 53.08%          | 58.45%        | 56.74%         |
+| 45%                    | 53.77%             | 60.00%          | 63.03%        | 70.94%         |
 
 <img src="./images/comparison.png" alt="RANDAO Daemon" width="75%">
 
@@ -32,18 +32,20 @@ Create your configuration in a yaml similarly to [default.yaml](./default.yaml):
 ```yaml
 number_of_validators: 1000000 # ensure that it is divisible by 32
 number_of_adv_validators: 280000 # Size of your pool you control
-size_postfix: 15 # Number of slots considered at the end of the epoch
+splitting: true # whether splitting attack is enabled
+realistic_votes: true # voting powers are constant in each slot if set to false, otherwise they vary just like on Ethereum
+size_postfix: 20 # Number of slots considered at the end of the epoch
 epoch_sample_size: 4000 # Number of epoch strings generated randomly with size_postfix. These will be used to create utilities, then train the neural network on 
 votes_sample: 5000 # Permutations on validators generated. Later, we draw uniformly from this set, because its expensive.
-dist_compression_size: 8 # Precision of distributions
+dist_compression_size: 128 # Precision of distributions
 diff_cluster_size: 3 # Number of clusters (>=2)
-tree_batching: 200 # We rotate this many large trees
-iteration: 10 # Number of value iterations
+tree_batching: 100 # We rotate this many large trees
+iteration: 2 # Number of value iterations
 dataset_name: randao
 train_weight: 0.8 # Size of epoch_sample_size to be included in the training dataset
 val_weight: 0.15 # Size of epoch_sample_size to be included in the val dataset
 model_name: daemon
-train_rounds: 3 # Number of trains started each task
+train_rounds: 3 # Number of trains started per task
 batch_size: 32
 lr: 0.0001 # learning rate
 weight_up_zero_class_options: # hyperparameters of one task
@@ -52,16 +54,31 @@ weight_up_zero_class_options: # hyperparameters of one task
   - 2.5
 epochs: 400 # length of training
 save_every: 5 # intervals of saving the models
-infer_rounds: 50000 # number of rounds during simulation
+infer_rounds: 10 # number of rounds (epochs) during simulation
 slot_capture: false # must be set to false, currently not supported for server setup
 warmup_rounds: 10 # number of epochs before the slot we wish to `capture`
+understand_in_minutes: true # if true, then the inference runs for 'infer_rounds' many minutes, currently it is set to 10 
 ```
 
 Ensure you have installed [NVIDIA Toolchain](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
 
-### Build docker
+### Build
+Virtual environments are satisfactory as a setup if you only wish to measure the performance of the RANDAO manipulation.
+
+Optionally if you wish to deploy the server, build the docker image:
 ```bash
 docker build -t randaodaemon:latest .
+```
+
+Alternatively, you can work in a python virtual environment (**recommended**):
+```bash
+python -m ven venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+Finally, build the C++ accelerated module:
+```bash
+python setup.py build_ext --inplace
 ```
 
 
@@ -71,6 +88,7 @@ Precomputation produces a run yaml file under `.runs` folder. The key `inference
 
 WARNING: The repo folder is mounted even for server setup. For the offline precomputation the model can be saved in the `.models` folder.
 
+Docker based:
 ```bash
 docker run --rm \
     --gpus all \
@@ -78,8 +96,18 @@ docker run --rm \
     randaodaemon:latest \
     bash -c "git config --global --add safe.directory /srv && python3 -m create_model default.yaml"
 ```
+Virtual environment based:
+```bash
+python3 -m create_model default.yaml
+```
 
-### Running server
+### To summarize your results, simply run:
+```bash
+python3 report.py
+```
+The generated report appears in `results.csv`.
+
+### Running server (Not Maintained)
 
 This phase is only necessary if you wish to verify independently the performance of the produced model and do not trust the simulation. 
 

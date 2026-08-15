@@ -166,6 +166,7 @@ def honest_region(
     first_honest_cluster: int,
     current_honest_cluster: int,
     is_confident: bool,
+    splitting: bool = True
 ) -> HonestRegion:
     before, after = attack_string.split(".")
     whole = before + after
@@ -211,46 +212,50 @@ def honest_region(
     previous: BaseNode | None = None
     current: BaseNode | None = None
 
-    while base.current_index < last_h:
-        switched = base.switch_weak()
-        if switched and is_viable(switched):
-            out = BaseLink(
-                actions=[
-                    ActionSlot(
-                        action=ActionType.RELEASE_ALL_WITHHELD,
-                        slot=Slot(
-                            num=slot + base.current_index,
-                            phase=1,
+    if splitting:
+        while base.current_index < last_h:
+            switched = base.switch_weak()
+            if switched and is_viable(switched):
+                out = BaseLink(
+                    actions=[
+                        ActionSlot(
+                            action=ActionType.RELEASE_ALL_WITHHELD,
+                            slot=Slot(
+                                num=slot + base.current_index,
+                                phase=1,
+                            ),
                         ),
-                    ),
-                    ActionSlot(
-                        action=ActionType.VOTE_WEAK,
-                        slot=Slot(
-                            num=slot + base.current_index,
-                            phase=1,
+                        ActionSlot(
+                            action=ActionType.VOTE_WEAK,
+                            slot=Slot(
+                                num=slot + base.current_index,
+                                phase=1,
+                            ),
+                            reference_slot=slot
+                            + (index_of_priv if base.head_is_pub else index_of_pub),
                         ),
-                        reference_slot=slot
-                        + (index_of_priv if base.head_is_pub else index_of_pub),
-                    ),
-                ],
-                printer="",
-                node=None,
-            )
-            current = BaseNode(
-                slot=Slot(slot + base.current_index, phase=1),
-                links=[out],
-                reduced=False,
-            )
-            if previous is not None:
-                previous.links.append(
-                    BaseLink(
-                        actions=[], printer="", node=current
-                    )
+                    ],
+                    printer="",
+                    node=None,
                 )
-            previous = current
-            todos.append((switched, out))
-            first_nodes.append(current)
-        base = base.advance()
+                current = BaseNode(
+                    slot=Slot(slot + base.current_index, phase=1),
+                    links=[out],
+                    reduced=False,
+                )
+                if previous is not None:
+                    previous.links.append(
+                        BaseLink(
+                            actions=[], printer="", node=current
+                        )
+                    )
+                previous = current
+                todos.append((switched, out))
+                first_nodes.append(current)
+            base = base.advance()
+    else:
+        while base.current_index < last_h:
+            base = base.advance()
 
     current = BaseNode(
         slot=Slot(slot + last_h, phase=1),

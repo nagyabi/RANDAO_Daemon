@@ -6,7 +6,7 @@ import torch
 from torch.utils.data import Dataset, DataLoader
 
 from ai.base import BaseTask, DiffTask, Task, ValueTask
-from utils import DATASET_FOLDER
+from utils import DATASET_FOLDER, path_format
 
 
 class BaseDataset(Dataset):
@@ -70,13 +70,15 @@ def get_base_dataloader(
     number_of_validators: int,
     task: Literal["train", "val", "test"],
     name: str,
+    splitting: bool,
+    realistic_votes: bool,
     batch_size: int = 32,
     shuffle: bool = True,
     classification: bool = False,
 ):
     json_path = os.path.join(
         DATASET_FOLDER,
-        f"adv={number_of_adv_validators},all={number_of_validators}",
+        path_format(adv=number_of_adv_validators, all_vals=number_of_validators, splitting=splitting, realistic_votes=realistic_votes),
         name,
         task,
         "diff.json" if classification else "base.json",
@@ -90,6 +92,8 @@ def get_value_dataset_loader(
     number_of_validators: int,
     task: Literal["train", "val", "test"],
     name: str,
+    splitting: bool,
+    realistic_votes: bool,
     diff: int,
     after: str,
     batch_size: int = 32,
@@ -97,7 +101,7 @@ def get_value_dataset_loader(
 ):
     json_path = os.path.join(
         DATASET_FOLDER,
-        f"adv={number_of_adv_validators},all={number_of_validators}",
+        path_format(adv=number_of_adv_validators, all_vals=number_of_validators, splitting=splitting, realistic_votes=realistic_votes),
         name,
         task,
         "value.json",

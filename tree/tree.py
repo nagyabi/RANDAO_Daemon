@@ -25,7 +25,7 @@ from utils import EPSILON, PROPOSER_BOOST, SLOTS_PER_EPOCH
 
 
 def base_tree(
-    attack_string: str, alphas: Sequence[float], previous: dict[int, bool]
+    attack_string: str, alphas: Sequence[float], previous: dict[int, bool], splitting: bool
 ) -> BaseNode | None:
     if attack_string[0] == "H":
         return None
@@ -498,6 +498,7 @@ def base_tree(
                         first_honest_cluster=h - shift_slot,
                         current_honest_cluster=honest_first - shift_slot - slot,
                         is_confident=decision.is_confident,
+                        splitting=splitting,
                     )
                     act_latest.node.links.append(
                         BaseLink(
@@ -642,7 +643,7 @@ def base_tree(
 
 
 def generate_tree(
-    attack_string: str, alphas: Sequence[float]
+    attack_string: str, alphas: Sequence[float], splitting: bool
 ) -> dict[int, BaseNode | None]:
     before, after = attack_string.split(".")
     assert len(before) + len(after) - 1 == len(alphas), f"{before=} {after=} {alphas=}"
@@ -652,6 +653,7 @@ def generate_tree(
             f"{before[-ind:]}.{after}",
             alphas=alphas[len(alphas) - ind - (len(after) - 1) :],
             previous={k: bool(v) for k, v in result.items()},
+            splitting=splitting,
         )
     return result
 
@@ -818,7 +820,7 @@ def convert_to_simple(node: BaseNode) -> tuple[list[SimpleVertex], list[SimpleEd
         edge_ids: list[int] = []
         for link in v.links:
             out_v = convert(link.node)
-            bit_str = link.printer.replace("C", "1").replace("N", "0")
+            bit_str = link.printer.replace("C", "1").replace("N", "0")[::-1]
             edges.append(
                 SimpleEdge(
                     id=id_edge,

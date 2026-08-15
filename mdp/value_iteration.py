@@ -9,6 +9,7 @@ from scipy.stats import binom
 
 import numpy as np
 from tqdm import tqdm
+from fast_value_iteration import value_function
 from mdp.evaluate import evaluate, evaluate_fast
 from mdp.distribution import (
     ApproximatedDistribution,
@@ -18,9 +19,9 @@ from mdp.distribution import (
     slot_capture_dist,
 )
 from mdp.utils import epoch_string, optimal_slicing
-from simulation.votes import VoteSimulator
-from tree.tree import cut_printer, delete_single_choices, generate_tree, reset_tree, simplify_trees, union_tree
-from tree.utils import BaseNode
+from simulation.votes import IVotes, SingularVotes, VoteSimulator
+from tree.tree import convert_to_simple, cut_printer, delete_single_choices, generate_tree, reset_tree, simplify_trees, union_tree
+from tree.utils import BaseNode, serialize_tree
 
 from utils import CACHE_FOLDER, SLOTS_PER_EPOCH, get_cache_folder, read_depracated
 
@@ -40,6 +41,9 @@ class ValueIteration:
     diff_to_dist: dict[int, dict[float, ApproximatedDistribution]]
     iteration_num: int
     slot_capture: bool
+    splitting: bool
+    realistic_votes: bool
+    votes_sim: IVotes
 
     def __init__(
         self,
@@ -52,16 +56,25 @@ class ValueIteration:
         diff_cluster_size: int,
         slot_capture: bool,
         tree_batching: int = 200,
+        splitting: bool = True,
+        realistic_votes: bool = True
     ):
         self.size_postfix = size_postfix
         self.alpha = number_of_adv_validators / number_of_validators
-        self.votes_sim = VoteSimulator(number_of_validators, number_of_adv_validators)
+        if realistic_votes:
+            self.votes_sim = VoteSimulator(number_of_validators, number_of_adv_validators)
+        else:
+            self.votes_sim = SingularVotes(alpha=number_of_adv_validators / number_of_validators)
         self.votes_sim.grind(votes_sample)
         self.epoch_sample_size = epoch_sample_size
         self.dist_compression_size = dist_compression_size
         self.diff_cluster_size = diff_cluster_size
         self.tree_batching = tree_batching
         self.slot_capture = slot_capture
+        self.splitting = splitting
+        self.realistic_votes = realistic_votes
+        
+        splitting_plus = ("" if splitting else f",splitting=False") + ("" if realistic_votes else ",realistic_votes=False")
 
         folder = os.path.join(
             CACHE_FOLDER,
@@ -71,7 +84,7 @@ class ValueIteration:
             f"size={size_postfix},"
             f"sample={epoch_sample_size},"
             f"distsize={dist_compression_size},"
-            f"clusters={diff_cluster_size}",
+            f"clusters={diff_cluster_size}" + splitting_plus,
             f"slot_capture={slot_capture}",
         )
         self.cache_folder = get_cache_folder(read_depracated(), folder)
@@ -158,7 +171,7 @@ class ValueIteration:
                 total=len(indexed_todos),
             ):
                 trees = generate_tree(
-                    attack_string=entry.attack_string, alphas=entry.votes
+                    attack_string=entry.attack_string, alphas=entry.votes, splitting=self.splitting,
                 )
                 union_tree(trees)
                 delete_single_choices(trees)
@@ -352,12 +365,13 @@ class ValueIteration:
             for diff in diffs:
                 value_to_prob: dict[float, float] = defaultdict(float)
                 for base_string_e_plus_2 in self.base_strings:
+                    ats2 = base_string_e_plus_2.attack_string
                     value_to_prob[
                         self.base_values[self.iteration_num - 1][base_string_e_plus_2]
                         + (
-                            0
-                            if self.slot_capture
-                            else base_string_e_plus_2.attack_string.count("A")
+                            (ats2[0] + ats2[-self.size_postfix:]).count("A")
+                            #if self.slot_capture
+                            #else base_string_e_plus_2.attack_string.count("A")
                         )
                     ] += 1 / len(self.base_strings)
 
@@ -408,24 +422,35 @@ class ValueIteration:
                 ]
                 if viable_slots:
                     min_slot = min(viable_slots)
-                    base_printer = "C" * (min_slot - (SLOTS_PER_EPOCH - len(before)))
-                    
-                    
-                    evaluate_fast(
-                        attack_string=attack_string.attack_string,
-                        trees=trees,
-                        base_dist=base_dist,
-                        node=trees[min_slot],
-                        sacrifice_func=None,
-                    )
+                    tree = trees[min_slot]
+                    vertices, edges = convert_to_simple(tree)
+                    (
+                        vec_slots,
+                        vec_printer_slots,
+                        vec_to_start,
+                        connection_offset,
+                        edge_node,
+                        edge_printer_lens,
+                        edge_printers
+                    ) = serialize_tree(vertices, edges)
 
-                    eval_entry = trees[min_slot].data[""]
 
-                    distr: ApproximatedDistribution = max_dists(
-                        list(eval_entry.distributions.values())
+
+                    before_ = before[len(before) - (SLOTS_PER_EPOCH - min_slot):]
+                    ats_int = np.uint32(int(before_.replace("A", "0").replace("H", "1")[::-1], 2))
+                    exp_val = value_function(
+                        ats_int,
+                        vec_slots,
+                        vec_printer_slots,
+                        vec_to_start,
+                        connection_offset,
+                        edge_node,
+                        edge_printer_lens,
+                        edge_printers,
+                        distribution=base_dist.distribution,
+                        use_sac=not self.slot_capture,
                     )
-                    distr = distr.max_const(eval_entry.const_min)
-                    exp_val = distr.expected_value()
+                    
                     self.values[self.iteration_num][diff][attack_string] = exp_val
 
                 else:

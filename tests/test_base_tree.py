@@ -102,7 +102,7 @@ def test_recursive_generate_tree(attack_string: str, alpha: float | list[float])
     else:
         alphas = alpha
     alphas = cast(list[float], alphas)
-    trees = generate_tree(attack_string=attack_string, alphas=alphas)
+    trees = generate_tree(attack_string=attack_string, alphas=alphas, splitting=True)
     union_tree(trees)
     before, after = attack_string.split(".")
     whole = before + after
