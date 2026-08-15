@@ -23,11 +23,15 @@ def _build_columns(data: list[dict[str, Any]]) -> list[str]:
 
 
 def visualize_as_csv(data: list[dict[str, Any]], to_file: str) -> None:
+    def transform_col(col: str) -> str:
+        replaced = col.replace("_", " ")
+        return replaced[0].upper() + replaced[1:]
+    
     columns = _build_columns(data)
 
     with open(to_file, "w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f, delimiter=";")
-        writer.writerow(columns)
+        writer.writerow([transform_col(col) for col in columns])
         for row in data:
             writer.writerow(row.get(col, "-") for col in columns)
 

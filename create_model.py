@@ -42,6 +42,7 @@ def run_job(
     splitting: bool,
     realistic_votes: bool,
     understand_in_minutes: bool,
+    cache_inference: bool = False,
 ):
     value_iteration = ValueIteration(
         size_postfix=size_postfix,
@@ -171,6 +172,7 @@ def run_job(
         votes_sample=votes_sample,
         deprecated_commits=deprecated_commits,
         understand_in_minutes=understand_in_minutes,
+        cache=cache_inference,
     )
     normalized_result = result / SLOTS_PER_EPOCH * 100
 
