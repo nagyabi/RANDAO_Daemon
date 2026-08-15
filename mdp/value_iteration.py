@@ -436,7 +436,7 @@ class ValueIteration:
 
 
 
-                    before_ = before[len(before) - (32 - min_slot):]
+                    before_ = before[len(before) - (SLOTS_PER_EPOCH - min_slot):]
                     ats_int = np.uint32(int(before_.replace("A", "0").replace("H", "1")[::-1], 2))
                     exp_val = value_function(
                         ats_int,

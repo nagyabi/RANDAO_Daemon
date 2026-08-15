@@ -69,11 +69,16 @@ Optionally if you wish to deploy the server, build the docker image:
 ```bash
 docker build -t randaodaemon:latest .
 ```
-Alternatively, you can work in a python virtual environment (`recommended`):
+
+Alternatively, you can work in a python virtual environment (**recommended**):
 ```bash
 python -m ven venv
 source venv/bin/activate
 pip install -r requirements.txt
+```
+Finally, build the C++ accelerated module:
+```bash
+python setup.py build_ext --inplace
 ```
 
 
